@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.obj
+*.log
+build/
+.venv/
+# pesa mas de 100 MB y GitHub no lo acepta: build.ps1 lo busca
+animation_studio/vendor/ffmpeg/ffmpeg.exe
+# nada de los juegos
+*.xen
+*.pak
+*.ske
+*.mogg
+*.npz

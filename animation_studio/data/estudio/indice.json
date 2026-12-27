@@ -1,0 +1,263 @@
+[
+ {
+  "id": "medita",
+  "grupo": "Meditación",
+  "nombre": "Los cuatro meditan en el aire",
+  "roles": {
+   "g": "estudio_medita_g",
+   "v": "estudio_medita_v",
+   "b": "estudio_medita_b",
+   "d": "estudio_medita_d"
+  },
+  "camaras": [
+   "estudio_medita_cam"
+  ],
+  "seg": 13.8,
+  "que_hace": "Los cuatro flotan con las piernas cruzadas, uno al lado del otro. Quedan mejor con un fondo de 360 grados de las escenas de video."
+ },
+ {
+  "id": "cumbia_suelto_v",
+  "grupo": "Cumbia santafesina",
+  "nombre": "Baila suelto",
+  "roles": {
+   "v": "estudio_cumbia_suelto_v"
+  },
+  "camaras": [],
+  "seg": 10.1,
+  "que_hace": "CUMBIA SANTAFESINA, movimientos de un video real: se balancea y pisa cortito. Cantante deja lo suyo y baila 4 compases a 95 pulsos por minuto."
+ },
+ {
+  "id": "cumbia_suelto_g",
+  "grupo": "Cumbia santafesina",
+  "nombre": "Baila suelto",
+  "roles": {
+   "g": "estudio_cumbia_suelto_v"
+  },
+  "camaras": [],
+  "seg": 10.1,
+  "que_hace": "CUMBIA SANTAFESINA, movimientos de un video real: se balancea y pisa cortito. Guitarrista deja lo suyo y baila 4 compases a 95 pulsos por minuto."
+ },
+ {
+  "id": "cumbia_suelto_b",
+  "grupo": "Cumbia santafesina",
+  "nombre": "Baila suelto",
+  "roles": {
+   "b": "estudio_cumbia_suelto_v"
+  },
+  "camaras": [],
+  "seg": 10.1,
+  "que_hace": "CUMBIA SANTAFESINA, movimientos de un video real: se balancea y pisa cortito. Bajista deja lo suyo y baila 4 compases a 95 pulsos por minuto."
+ },
+ {
+  "id": "cumbia_cadera_v",
+  "grupo": "Cumbia santafesina",
+  "nombre": "Baila moviendo la cadera",
+  "roles": {
+   "v": "estudio_cumbia_cadera_v"
+  },
+  "camaras": [],
+  "seg": 10.1,
+  "que_hace": "CUMBIA SANTAFESINA, movimientos de un video real: marca el paso con la cadera, casi en el lugar. Cantante deja lo suyo y baila 4 compases a 95 pulsos por minuto."
+ },
+ {
+  "id": "cumbia_cadera_g",
+  "grupo": "Cumbia santafesina",
+  "nombre": "Baila moviendo la cadera",
+  "roles": {
+   "g": "estudio_cumbia_cadera_v"
+  },
+  "camaras": [],
+  "seg": 10.1,
+  "que_hace": "CUMBIA SANTAFESINA, movimientos de un video real: marca el paso con la cadera, casi en el lugar. Guitarrista deja lo suyo y baila 4 compases a 95 pulsos por minuto."
+ },
+ {
+  "id": "cumbia_cadera_b",
+  "grupo": "Cumbia santafesina",
+  "nombre": "Baila moviendo la cadera",
+  "roles": {
+   "b": "estudio_cumbia_cadera_v"
+  },
+  "camaras": [],
+  "seg": 10.1,
+  "que_hace": "CUMBIA SANTAFESINA, movimientos de un video real: marca el paso con la cadera, casi en el lugar. Bajista deja lo suyo y baila 4 compases a 95 pulsos por minuto."
+ },
+ {
+  "id": "cumbia_vueltas_v",
+  "grupo": "Cumbia santafesina",
+  "nombre": "Baila dando vueltas",
+  "roles": {
+   "v": "estudio_cumbia_vueltas_v"
+  },
+  "camaras": [],
+  "seg": 10.1,
+  "que_hace": "CUMBIA SANTAFESINA, movimientos de un video real: encadena varias vueltas. Cantante deja lo suyo y baila 4 compases a 95 pulsos por minuto."
+ },
+ {
+  "id": "cumbia_vueltas_g",
+  "grupo": "Cumbia santafesina",
+  "nombre": "Baila dando vueltas",
+  "roles": {
+   "g": "estudio_cumbia_vueltas_v"
+  },
+  "camaras": [],
+  "seg": 10.1,
+  "que_hace": "CUMBIA SANTAFESINA, movimientos de un video real: encadena varias vueltas. Guitarrista deja lo suyo y baila 4 compases a 95 pulsos por minuto."
+ },
+ {
+  "id": "cumbia_vueltas_b",
+  "grupo": "Cumbia santafesina",
+  "nombre": "Baila dando vueltas",
+  "roles": {
+   "b": "estudio_cumbia_vueltas_v"
+  },
+  "camaras": [],
+  "seg": 10.1,
+  "que_hace": "CUMBIA SANTAFESINA, movimientos de un video real: encadena varias vueltas. Bajista deja lo suyo y baila 4 compases a 95 pulsos por minuto."
+ },
+ {
+  "id": "cumbia_pareja",
+  "grupo": "Cumbia santafesina",
+  "nombre": "En pareja, de la mano",
+  "roles": {
+   "v": "estudio_cumbia_pareja_v",
+   "b": "estudio_cumbia_pareja_b"
+  },
+  "camaras": [],
+  "seg": 10.1,
+  "que_hace": "CUMBIA SANTAFESINA en pareja, movimientos de un video real. 4 compases a 95 pulsos por minuto."
+ },
+ {
+  "id": "cumbia_pareja_vuelta",
+  "grupo": "Cumbia santafesina",
+  "nombre": "En pareja, con vueltas",
+  "roles": {
+   "v": "estudio_cumbia_pareja_vuelta_v",
+   "b": "estudio_cumbia_pareja_vuelta_b"
+  },
+  "camaras": [],
+  "seg": 10.1,
+  "que_hace": "CUMBIA SANTAFESINA en pareja, movimientos de un video real. 4 compases a 95 pulsos por minuto."
+ },
+ {
+  "id": "cumbia_sacar",
+  "grupo": "Cumbia santafesina",
+  "nombre": "Sacar a bailar al bajista",
+  "roles": {
+   "v": "estudio_cumbia_sacar_v",
+   "b": "estudio_cumbia_sacar_b"
+  },
+  "camaras": [
+   "estudio_cumbia_sacar_cam0",
+   "estudio_cumbia_sacar_cam1",
+   "estudio_cumbia_sacar_cam2",
+   "estudio_cumbia_sacar_cam3"
+  ],
+  "seg": 20.2,
+  "que_hace": "CUMBIA SANTAFESINA, movimientos de un video real: quien canta va a buscar al bajista, lo toma de la mano y bailan dando vueltas. 8 compases a 95 pulsos por minuto."
+ },
+ {
+  "id": "gesto_senalar",
+  "grupo": "Gestos para cantar",
+  "nombre": "Te señala",
+  "roles": {
+   "v": "estudio_gesto_senalar"
+  },
+  "camaras": [
+   "estudio_gesto_senalar_cam0"
+  ],
+  "seg": 5.066666666666666,
+  "que_hace": "GESTO de quien canta, con el micrófono en su pie: señala tres veces hacia el público. 2 compases a 95 pulsos por minuto.",
+  "microfono": true,
+  "gesto": "senalar"
+ },
+ {
+  "id": "gesto_no",
+  "grupo": "Gestos para cantar",
+  "nombre": "El dedo que dice que no",
+  "roles": {
+   "v": "estudio_gesto_no"
+  },
+  "camaras": [
+   "estudio_gesto_no_cam0"
+  ],
+  "seg": 5.066666666666666,
+  "que_hace": "GESTO de quien canta, con el micrófono en su pie: dice que no con el dedo y con la cabeza. 2 compases a 95 pulsos por minuto.",
+  "microfono": true,
+  "gesto": "no"
+ },
+ {
+  "id": "gesto_corazon",
+  "grupo": "Gestos para cantar",
+  "nombre": "La mano al corazón",
+  "roles": {
+   "v": "estudio_gesto_corazon"
+  },
+  "camaras": [
+   "estudio_gesto_corazon_cam0"
+  ],
+  "seg": 5.066666666666666,
+  "que_hace": "GESTO de quien canta, con el micrófono en su pie: se lleva la mano al pecho y después la abre. 2 compases a 95 pulsos por minuto.",
+  "microfono": true,
+  "gesto": "corazon"
+ },
+ {
+  "id": "gesto_infierno",
+  "grupo": "Gestos para cantar",
+  "nombre": "Al infierno",
+  "roles": {
+   "v": "estudio_gesto_infierno"
+  },
+  "camaras": [
+   "estudio_gesto_infierno_cam0"
+  ],
+  "seg": 5.066666666666666,
+  "que_hace": "GESTO de quien canta, con el micrófono en su pie: señala el piso y después levanta la palma, como las llamas. 2 compases a 95 pulsos por minuto.",
+  "microfono": true,
+  "gesto": "infierno"
+ },
+ {
+  "id": "gesto_basta",
+  "grupo": "Gestos para cantar",
+  "nombre": "Se acabó",
+  "roles": {
+   "v": "estudio_gesto_basta"
+  },
+  "camaras": [
+   "estudio_gesto_basta_cam0"
+  ],
+  "seg": 5.066666666666666,
+  "que_hace": "GESTO de quien canta, con el micrófono en su pie: corta el aire con la mano. 2 compases a 95 pulsos por minuto.",
+  "microfono": true,
+  "gesto": "basta"
+ },
+ {
+  "id": "gesto_pagar",
+  "grupo": "Gestos para cantar",
+  "nombre": "La vas a pagar",
+  "roles": {
+   "v": "estudio_gesto_pagar"
+  },
+  "camaras": [
+   "estudio_gesto_pagar_cam0"
+  ],
+  "seg": 5.066666666666666,
+  "que_hace": "GESTO de quien canta, con el micrófono en su pie: amenaza con el puño. 2 compases a 95 pulsos por minuto.",
+  "microfono": true,
+  "gesto": "pagar"
+ },
+ {
+  "id": "gesto_vamos",
+  "grupo": "Gestos para cantar",
+  "nombre": "Puño en alto",
+  "roles": {
+   "v": "estudio_gesto_vamos"
+  },
+  "camaras": [
+   "estudio_gesto_vamos_cam0"
+  ],
+  "seg": 5.066666666666666,
+  "que_hace": "GESTO de quien canta, con el micrófono en su pie: arenga con el puño arriba en cada pulso. 2 compases a 95 pulsos por minuto.",
+  "microfono": true,
+  "gesto": "vamos"
+ }
+]

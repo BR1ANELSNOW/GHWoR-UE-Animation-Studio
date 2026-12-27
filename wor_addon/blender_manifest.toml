@@ -1,0 +1,11 @@
+schema_version = "1.0.0"
+id = "ghwor_studio"
+version = "1.0.0"
+name = "GHWoR UE Animation Studio"
+tagline = "Prepare WoR rigs and export scenes and animations to Studio"
+maintainer = "GHWoR UE Animation Studio"
+type = "add-on"
+blender_version_min = "4.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+[permissions]
+files = "Read WoR skeletons and save Studio scenes and animations"
