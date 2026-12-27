@@ -230,7 +230,7 @@ def convertir(info, destino, sid):
     modelo = bytearray(48 + 80)
     modelo[:4] = b'FSB4'
     struct.pack_into('<H', modelo, 48, 80)
-    struct.pack_into('<IIHhHHff', modelo, 48 + 44, 0, 0x40002, 48000, 0, 255, 128, 1.0, 10000.0)
+    struct.pack_into('<IIIHhHHff', modelo, 48 + 44, 0, 0x04000200, 48000, 255, 128, 128, 0, 1.0, 10000.0)          # fin del loop, modo (MPEG), Hz, volumen, paneo, prioridad, canales, distancias
     hz, s, mezcla = fuentes(info, tmp); fr = {}
     for k, v in s.items():
         mp3 = a_mp3(v, hz, tmp / (k + '.mp3')); fr[k] = cuadros(mp3)
