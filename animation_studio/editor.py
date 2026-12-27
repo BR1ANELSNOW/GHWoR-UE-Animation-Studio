@@ -679,7 +679,7 @@ class Editor(QtWidgets.QDialog):
         if hasattr(padre, 'elegir_cancion'): boton('📂  Abrir…', padre.elegir_cancion); boton('📁  Carpeta…', padre.elegir_carpeta)
         boton('📁  Guardar proyecto', self.guardar_proyecto); boton('📂  Abrir proyecto', self.abrir_proyecto); boton('↶  Deshacer', self.deshacer)
         b = boton('🎬  Auto clips', self.auto_clips); b.setToolTip('La IA arma cámaras, clips, momentos y animaciones según el género, el tempo, las secciones y lo que toca cada músico. Cada vez sale distinto.')
-        b = boton('💾  Exportar', self.exportar, 'export'); b.setToolTip('Exporta la canción a la carpeta Mods de Ultimate Edition.')
+        b = boton('💾  Exportar', lambda: self.exportar(), 'export'); b.setToolTip('Te pregunta en qué carpeta guardar la canción. Si elegís la del juego (la que tiene GHWoRRecomp.exe), va como contenido descargable.')
         v.addLayout(top)
         # navegador | escena | panel derecho
         self.pool = rb3_pak.pool_loops(); cams = dict(CAM_NOMBRES)
@@ -1474,6 +1474,11 @@ class Editor(QtWidgets.QDialog):
             import ue_export
             if not ue_export.carpeta_dlc(d): QtWidgets.QMessageBox.warning(self, 'Editor', 'En esa carpeta no está GHWoRRecomp.exe.'); return
             aj = _a.cargar_ajustes(); aj['ue_juego'] = d; _a.guardar_ajustes(aj); m = oficiales.carpeta_mods_ue(aj)
+        del_juego = m
+        if not self.plan['oficial'].get('importada'):          # la importada se edita en su lugar, dentro del juego
+            m.mkdir(parents=True, exist_ok=True); d = QtWidgets.QFileDialog.getExistingDirectory(self, 'Elegí la carpeta donde guardar la canción', str(m))
+            if not d: return
+            m = pathlib.Path(d)
         QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
         try: dd, est = self.en_espera('Exportando la performance…', lambda: oficiales.exportar(self.info, self.plan, m))
         except Exception as ex: QtWidgets.QApplication.restoreOverrideCursor(); QtWidgets.QMessageBox.warning(self, 'Editor', 'No se pudo exportar: %s' % (ex if isinstance(ex, ValueError) else repr(ex))); return
@@ -1481,7 +1486,7 @@ class Editor(QtWidgets.QDialog):
         li = ['Performance exportada en', str(dd), '', f"Cámaras: {est['cortes']} · loops de banda: {est['cambios_loop']} · momentos: {len(self.plan['momentos'])}"]
         if est.get('escenas'): li.append('Escenas de video: %d' % est['escenas'])
         if est.get('efectos'): li.append('Efectos 3D de escena: %d' % est['efectos'] + ('' if est.get('efectos_autorizados') else ' · AVISO: no encontré ninguna carpeta de canciones importadas de Ultimate Edition para habilitar sus guiones; importá al menos una canción con su launcher y volvé a exportar.'))
-        QtWidgets.QMessageBox.information(self, 'Editor', '\n'.join(li + ['', 'Cerrá el juego si está abierto y entrá de nuevo: es la misma canción, con su audio original.', 'Para volver a la original, tocá «Volver a la original».']))
+        QtWidgets.QMessageBox.information(self, 'Editor', '\n'.join(li + ['', 'Cerrá el juego si está abierto y entrá de nuevo: es la misma canción, con su audio original.', 'Para volver a la original, tocá «Volver a la original».'] if m.resolve() == del_juego.resolve() else li + ['', 'Para verla en el juego, copiá esa carpeta a la carpeta Mods de Ultimate Edition.']))
 
     def volver_original(self):
         """Saca del juego la version editada: la cancion vuelve a ser la del disco. Lo que esta en el editor no se toca."""
@@ -1585,8 +1590,8 @@ class Editor(QtWidgets.QDialog):
                         else ' · la siguiente la corta a los %.2f s' % (hasta / 1000.0))
             self.info_sel.setText(txt)
 
-    def destino(self, juego, otra=False):
-        """Carpeta donde se exporta para ese juego, sin preguntar cada vez: la de la cancion abierta, la ultima elegida o la de Mods del juego."""
+    def destino(self, juego):
+        """Carpeta donde se exporta: se pregunta siempre, parado en la de la cancion abierta, la ultima elegida o la de Mods del juego."""
         import app as _a, mod_abierto, personajes, oficiales
         aj = _a.cargar_ajustes(); clave = 'destino_' + juego; mod = self.info.get('mod'); ops = []
         if mod and mod_abierto.pak_ue(mod) is None: ops.append(pathlib.Path(mod).parent)
@@ -1595,16 +1600,11 @@ class Editor(QtWidgets.QDialog):
             if not m or not pathlib.Path(m).is_dir(): continue
             (pathlib.Path(m) / 'Music' / 'Custom Song').mkdir(parents=True, exist_ok=True); ops.append(pathlib.Path(m) / 'Music' / 'Custom Song')
         d = next((str(x) for x in ops if x.is_dir()), '')
-        if d and not otra: return d
-        d = QtWidgets.QFileDialog.getExistingDirectory(self, 'Carpeta Mods de Ultimate Edition donde va la canción', d)
-        if d: aj[clave] = d; _a.guardar_ajustes(aj)
+        d = QtWidgets.QFileDialog.getExistingDirectory(self, 'Elegí la carpeta donde guardar la canción', d)
+        if not d: return d
+        if (pathlib.Path(d) / 'song.ini').is_file() and pathlib.Path(d).name.lower() == self.sid.lower(): d = str(pathlib.Path(d).parent)          # eligio la de la cancion misma
+        aj[clave] = d; _a.guardar_ajustes(aj)
         return d
-
-    def exportado(self, lineas, repetir):
-        """Aviso final del export, con la salida para mandarla a otra carpeta."""
-        caja = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Information, 'Editor', '\n'.join(lineas), parent=self)
-        ok = caja.addButton(QtWidgets.QMessageBox.Ok); b = caja.addButton('Exportar a otra carpeta…', QtWidgets.QMessageBox.ActionRole); caja.setDefaultButton(ok); caja.setEscapeButton(ok); caja.exec()
-        if caja.clickedButton() is b: repetir(True)
 
     def exportar_ue(self, juego=None):
         """Cancion lista para GHWoR: Ultimate Edition: una carpeta de contenido descargable (ue_export). juego: la instalacion; sin ella se pregunta."""
@@ -1646,11 +1646,16 @@ class Editor(QtWidgets.QDialog):
             'Audio: ' + ', '.join(est['audio']),
             'Stage Tour arma sus propias cámaras, luces y animaciones: la performance del Studio no viaja.']))
 
-    def exportar(self, otra=False):
-        """A la carpeta Mods de Ultimate Edition."""
+    def exportar(self):
+        """A la carpeta que elija el usuario (la de Mods del juego); si elige la del juego, como contenido descargable."""
         if self.plan.get('oficial'): return self.exportar_oficial()
-        d = self.destino('wor', bool(otra))
+        import ue_export
+        d = self.destino('wor')
         if not d: return
+        if ue_export.carpeta_dlc(d): return self.exportar_ue(d)
+        ya = pathlib.Path(d) / self.sid; mod = self.info.get('mod')
+        if ya.is_dir() and not (mod and pathlib.Path(mod).resolve() == ya.resolve()):
+            if QtWidgets.QMessageBox.question(self, 'Editor', 'En esa carpeta ya está esta canción. ¿Reemplazarla?') != QtWidgets.QMessageBox.Yes: return
         QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
         try: dd, est = self.en_espera('Exportando para Ultimate Edition…', lambda: rb3_pak.exportar(self.info, self.plantilla, d, self.sid, self.plan))
         except Exception as ex:
@@ -1672,4 +1677,4 @@ class Editor(QtWidgets.QDialog):
         if est.get('escenas'): detalles.append('Escenas de video: %d. Se ven en la versión de Ultimate Edition que las carga.' % est['escenas'])
         if 'audio' not in est:
             detalles.append('Audio: ' + est.get('audio_error', 'no generado'))
-        self.exportado(detalles, self.exportar)
+        QtWidgets.QMessageBox.information(self, 'Editor', '\n'.join(detalles))

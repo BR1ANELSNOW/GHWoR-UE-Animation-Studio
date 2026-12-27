@@ -41,7 +41,7 @@ Con <b>Ctrl + rueda del mouse</b> acercás o alejás la línea de tiempo.</p>
     ('Tus propios dibujos', '06_dibujar', '''<p>Pestaña <b>🎨 Dibujar</b>: un Paint chiquito. Pincel, lápiz, goma, línea, rectángulo, elipse, balde, aerosol, texto con la fuente que quieras y cuentagotas.</p>
 <p>Los colores son los que puede mostrar el juego; lo cuadriculado es transparente. Ponele nombre y apretá <b>Guardar y poner en el cabezal</b>: sale en 3D, con volumen, y lo ubicás igual que una letra.</p>'''),
     ('Guardar y llevarlo al juego', '07_exportar', '''<p><b>Guardar proyecto</b> guarda tu trabajo para seguir otro día. <b>Deshacer</b> (o Ctrl+Z) vuelve un paso atrás.
-<b>Exportar</b> arma la canción para el juego (Ultimate Edition); las letras, efectos y dibujos se ven en <b>Ultimate Edition</b> con la canción en la carpeta Mods.</p>
+<b>Exportar</b> te pregunta la carpeta y arma la canción para el juego (Ultimate Edition); las letras, efectos y dibujos se ven en <b>Ultimate Edition</b> con la canción en la carpeta Mods.</p>
 <p>¡Listo! Empezá simple: dos o tres cambios de cámara, una animación para el guitarrista y una letra en el estribillo.</p>'''),
 )
 
