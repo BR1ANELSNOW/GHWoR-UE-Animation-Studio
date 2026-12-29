@@ -16,10 +16,9 @@ SOMBRA_TAM = int(os.environ.get('STUDIO_SOMBRA', '2048'))
 BLOOM = float(os.environ.get('STUDIO_BLOOM', '0.55'))
 EXPOSICION = float(os.environ.get('STUDIO_EXPOSICION', '1.0'))
 AO = float(os.environ.get('STUDIO_AO', '0.0'))          # oclusion ambiental en pantalla (0 = apagada)
-PISO_LUZ = float(os.environ.get('STUDIO_PISO_LUZ', '-0.3'))   # mas abajo que esto respecto del piso de la banda = debajo del venue: no ilumina
 GI = float(os.environ.get('STUDIO_GI', '0.0'))           # iluminacion global en pantalla: rebote del color de lo que rodea a cada punto (0 = apagada)
 RADIO_AO = float(os.environ.get('STUDIO_RADIO_AO', '0.9'))
-FUERZA_LUZ = float(os.environ.get('STUDIO_FUERZA_LUZ', '2.5'))          # las luces del .snp van de 0 a 1; el juego las usa en HDR
+FUERZA_LUZ = float(os.environ.get('STUDIO_FUERZA_LUZ', '1.0'))          # color * intensidad, como las manda el juego
 
 AMBIENTES = {84: 'intro', 83: 'blackout', 82: 'flare', 81: 'strobe', 80: 'wash', 79: 'prelude', 78: 'exposition', 77: 'risingaction', 76: 'tension', 75: 'climax',
              74: 'fallingaction', 73: 'resolution', 72: 'pyro', 71: 'silhouette'}
@@ -49,12 +48,37 @@ def ambientes_de_sala(zona):
     import luces_sala as LS
     if _NOM is None: _NOM = _nombres_ambientes()
     F = LS.fotos_zona(zona); amb = {}
+    try: amb = mapa_de_sala(zona, F['todas'])
+    except Exception:
+        import traceback; F['error_mapa'] = traceback.format_exc()
+    if amb: return amb, F['colores']
     for h, luces in F['ambientes']:
         m = _NOM.get(h)
         if m: amb.setdefault(m[0], []).append((m[1], luces))
     amb = {k: [l for _, l in sorted(v, key=lambda x: x[0])] for k, v in amb.items()}
     if not amb and F['ambientes']: amb['intro'] = [F['ambientes'][0][1]]
     return amb, F['colores']
+
+
+def mapa_de_sala(zona, todas):
+    """{ambiente: [luces de cada foto]} segun <zona>_lightshow_mapping, la tabla con la que el juego elige las fotos de cada ambiente
+    (nivel good de la actuacion). Vacio si la sala no la trae. Si la sala esta instalada mas de una vez, vale la tabla que mas ambientes resuelve."""
+    import escenario as ES, mk_camaras_juego as MC
+    from qblib import key
+    claves = {key(m): m for m in set(AMBIENTES.values()) | {'menu'}}; campo = key('snapshots')
+    mejor = {}
+    for v in (v for p in ES.paks_zona(zona) for v in MC.secciones_zona(zona, p.parent).values()):
+        d = MC.campos(v); mios = {claves[k]: MC.campos(x) for k, x in d.items() if k in claves}
+        if len(mios) < 5: continue
+        amb = {}
+        for m, niveles in mios.items():
+            fotos = MC.campos(niveles.get(key('good'), niveles.get(key('medium')))).get(campo)
+            fotos = fotos[2] if isinstance(fotos, tuple) and fotos[0] == 'array' else [fotos]
+            l = [todas[f & 0xffffffff] for f in fotos if isinstance(f, int) and (f & 0xffffffff) in todas]
+            if l: amb[m] = l
+        if len(amb) > len(mejor): mejor = amb
+        if len(mejor) == len(claves): break
+    return mejor
 
 
 def _fotos(amb, nombre):
@@ -85,13 +109,24 @@ def secuencia(luces_notas, t_ms):
     return amb, idx, t_cambio, mezcla, previa, forz, estrobo, focos, color_focos
 
 
+LEJOS = 5000.0
+
+
 def _luz_gl(l, escala=1.0):
-    """Una luz del juego en el formato de los uniformes: (pos+tipo, dir+especular, color*intensidad, r0, r1, cos exterior, cos interior)."""
-    omni = l['a1'] < 1.0
-    a1 = min(179.0, max(1.0, l['a1'])); a0 = min(a1 - 0.01, max(0.0, l['a0']))
+    """Una luz del juego en el formato de los uniformes: (pos+tipo, dir+especular, color*intensidad, r0, r1, cos exterior, cos interior).
+    Las direccionales van como un punto lejisimo en contra de su direccion, sin caida."""
+    c = np.asarray(l['color'], float) * l['int'] * escala * FUERZA_LUZ; k = l['esp'] / l['int'] if abs(l['int']) > 1e-4 else 0.0
+    if l.get('tipo') == 'dir':
+        d = np.asarray(l['dir'], float); return (np.array([*(-d * LEJOS), 1.0]), np.array([*d, k]), c, (LEJOS * 2, LEJOS * 4, -1.0, 1.0))
+    omni = l['tipo'] == 'point' if l.get('tipo') else l['a1'] < 1.0
+    a1 = min(359.0, max(1.0, l['a1'])); a0 = min(a1 - 0.01, max(0.0, l['a0']))
     r1 = l['r1'] if l['r1'] > 0.05 else 30.0
-    c = np.asarray(l['color'], float) * l['int'] * escala * FUERZA_LUZ
-    return (np.array([*l['pos'], 1.0 if omni else 0.0]), np.array([*l['dir'], l['esp']]), c, (l['r0'], r1, math.cos(math.radians(a1 / 2)), math.cos(math.radians(a0 / 2))))
+    return (np.array([*l['pos'], 1.0 if omni else 0.0]), np.array([*l['dir'], k]), c, (l['r0'], r1, math.cos(math.radians(a1 / 2)), math.cos(math.radians(a0 / 2))))
+
+
+def es_dir(x):
+    """True si la luz (formato de _luz_gl) es direccional: en los personajes esas van por pixel (g_dirLight0-3) y las demas por vertice."""
+    return x[3][0] >= LEJOS
 
 
 class Show:
@@ -106,30 +141,31 @@ class Show:
         return f[idx % len(f)] if f else []
 
     def luces(self, luces_notas, t_ms, actores=None):
-        """Lista de luces para el shader (hasta MAX_LUCES) y datos del cuadro: dict(luces, principal (indice de la luz que da sombra), apagon, estrobo, color)."""
+        """El cuadro de luz: dict(luces (de la sala), de_grupo (luces y ambiente de un grupo de mallas), banda {letra: luces de ese musico}, amb_banda {letra: rgb}, principal (indice de la
+        luz de la sala que da sombra), apagon, estrobo...). Cada luz ilumina a su grupo; las de tipo ambient se suman aparte."""
         amb, idx, tc, mezcla, previa, forz, estrobo, focos, color_focos = secuencia(luces_notas, t_ms)
-        act = [l for l in self.foto(amb, idx) if l['clase'] == 'luz']
         k = 1.0 if mezcla <= 0 else min(1.0, max(0.0, (t_ms - tc) / 1000.0 / mezcla))
-        lista = [(l, k) for l in act]
-        # cada bloque de ambiente (o de cambio de foto) dura lo que su largo en la linea de tiempo: fuera de todos, la sala queda con su luz horneada, sin focos
-        if not any(t <= t_ms <= t + max(250, v & 0xffff) for t, v in luces_notas if ((v >> 16) & 0xff) in AMBIENTES or ((v >> 16) & 0xff) in (57, 58)): lista = []; previa = None
-        if previa is not None and k < 1.0:
-            ant = [l for l in self.foto(*previa) if l['clase'] == 'luz']; lista += [(l, 1.0 - k) for l in ant]
-        if forz and forz in self.colores:                          # color forzado: las luces de la sala toman el color de la foto de color
-            cl = [l for l in self.colores[forz] if l['clase'] == 'luz']
-            tinte = np.mean([l['color'] for l in cl], axis=0) if cl else np.ones(3)
-            tinte = tinte / max(1e-3, tinte.max())
-        else: tinte = None
+        lista = [(l, k, 0) for l in self.foto(amb, idx) if l['clase'] == 'luz']
+        if previa is not None and k < 1.0: lista += [(l, 1.0 - k, 1) for l in self.foto(*previa) if l['clase'] == 'luz']
+        if forz and forz in self.colores:                          # color forzado: esas luces toman lo que dice la foto del color
+            cl = {l['nombre']: l for l in self.colores[forz] if l['clase'] == 'luz'}; lista = [(cl.get(l['nombre'], l), w, n) for l, w, n in lista]
         apagon = amb == 'blackout'
-        if estrobo or amb == 'strobe':                             # estrobo: destellos de ~1/12 s
-            on = (int(t_ms / 83.0) % 2) == 0
-            if estrobo and not on: lista = [(l, w * 0.08) for l, w in lista]
-        out = []
-        for l, w in lista:
-            if w <= 0.01: continue
-            p, d, c, par = _luz_gl(l, w)
-            if tinte is not None: c = c * tinte * 1.15
-            out.append((p, d, c, par))
+        if estrobo and int(t_ms / 83.0) % 2: lista = [(l, w * 0.08, n) for l, w, n in lista]             # estrobo: destellos de ~1/12 s
+        ROL = {'g': 'guitarist', 'b': 'bassist', 'v': 'vocalist', 'd': 'drummer'}
+        out = []; banda = {l: [] for l in ROL}; amb_banda = {l: np.zeros(3) for l in ROL}; sala = []; amb_sala = []; con_amb = set()
+        for l, w, n in lista:
+            if w <= 0.01 or l['int'] == 0: continue
+            g = l.get('grupos') or (); a_quien = [x for x, r in ROL.items() if not g or {'band', 'combo', 'allgroups', r} & set(g)]
+            en_sala = not g or bool(set(g) - {'band', *ROL.values()})          # la marca ExcludeLevel no las apaga: en la cueva del juego se ven sobre la roca
+            if l.get('tipo') == 'ambient':
+                c = np.asarray(l['color'], float) * l['int'] * w * FUERZA_LUZ
+                if en_sala: amb_sala.append((g, c, n, np.asarray(l['pos'], float)[:3]))
+                for x in a_quien:
+                    if (x, n) not in con_amb: con_amb.add((x, n)); amb_banda[x] = amb_banda[x] + c          # el shader recibe un solo ambiente: el primero del grupo
+                continue
+            gl_ = _luz_gl(l, w)
+            if en_sala: sala.append((g, gl_)); out.append(gl_)
+            for x in a_quien: banda[x].append(gl_)
         if actores:                                                # focos de cada musico: un cenital estrecho blanco (o del color pedido)
             cf = np.ones(3)
             if color_focos and color_focos in self.colores:
@@ -138,22 +174,31 @@ class Show:
             for letra, on in focos.items():
                 if on and letra in actores:
                     a = np.asarray(actores[letra], float)
-                    out.append((np.array([a[0], a[1] + 9.0, a[2] + 2.5, 0.0]), np.array([*(-np.array([0, 9.0, 2.5]) / np.linalg.norm([0, 9.0, 2.5])), 1.0]), cf * 1.6, (8.0, 16.0, math.cos(math.radians(11)), math.cos(math.radians(7)))))
+                    foco_ = ((np.array([a[0], a[1] + 9.0, a[2] + 2.5, 0.0]), np.array([*(-np.array([0, 9.0, 2.5]) / np.linalg.norm([0, 9.0, 2.5])), 1.0]), cf * 1.6, (8.0, 16.0, math.cos(math.radians(11)), math.cos(math.radians(7))))); sala.append((('allgroups',), foco_)); out.append(foco_); banda[letra].append(foco_)
         # orden: primero las que mas iluminan cerca de la banda
         cen = np.mean([np.asarray(v, float) for v in actores.values()], axis=0) if actores else np.zeros(3)
         def peso(x):
-            p, d, c, par = x; dist = np.linalg.norm(p[:3] - cen); return -float(c.sum()) * max(0.0, 1.0 - max(0.0, dist - par[0]) / max(0.1, par[1] - par[0]) * 0.8 + 0.2)
-        if actores:                                                    # nada de luces debajo del piso del escenario: solo los reflectores de arriba
-            piso = min(float(np.asarray(v, float)[1]) for v in actores.values())
-            out = [x for x in out if x[0][1] > piso + PISO_LUZ and np.abs(x[0][:3]).max() > 1e-6]     # ni debajo del venue (o aparcadas a -200) ni sin ubicar
+            p, d, c, par = x; dist = np.linalg.norm(p[:3] - cen); return -float(np.abs(c).sum()) * max(0.0, 1.0 - max(0.0, dist - par[0]) / max(0.1, par[1] - par[0]) * 0.8 + 0.2)
         out.sort(key=peso); out = out[:MAX_LUCES]
+
+        def ambiente_de(g, foto):
+            """El shader recibe un solo ambiente: el del primer grupo de la malla que tenga uno; si ese grupo tiene varios, el mas cercano a la banda."""
+            for x in (*g, 'allgroups', None):
+                k_ = [(float(np.linalg.norm(p - cen)), i, c) for i, (n, c, f, p) in enumerate(amb_sala) if f == foto and (x in n if x is not None else not n)]
+                if k_: return min(k_, key=lambda y: y[:2])[2]
+            return np.zeros(3)
+
+        def de_grupo(g):
+            """(luces, rgb de ambiente) de las mallas que estan en los grupos g."""
+            va = lambda x: not x or 'allgroups' in x or bool(set(x) & set(g))
+            return sorted((x for n, x in sala if va(n)), key=peso)[:MAX_LUCES], sum((ambiente_de(g, foto) for foto in (0, 1)), np.zeros(3))
         principal = -1
         for i, (p, d, c, par) in enumerate(out):                   # sombra: el foco (no relleno ni omni) mas fuerte sobre la banda
             if p[3] < 0.5 and par[2] > 0.5 and np.linalg.norm(p[:3] - cen) < par[1] * 1.3 and d[1] < -0.2: principal = i; break
         if principal < 0:
             for i, (p, d, c, par) in enumerate(out):
                 if p[3] < 0.5 and d[1] < -0.2: principal = i; break
-        return dict(luces=out, principal=principal, apagon=apagon, estrobo=estrobo, ambiente=amb, foto=idx, forzado=forz)
+        return dict(luces=out, banda=banda, amb_banda=amb_banda, de_grupo=de_grupo, principal=principal, apagon=apagon, estrobo=estrobo, ambiente=amb, foto=idx, forzado=forz)
 
 
 # ------------------------------------------------------------------ shaders
@@ -176,6 +221,21 @@ float sombreado(vec3 p, vec3 nrm) {
     float acc = 0.0; float px = 1.0 / sombraTam; float bias = 0.0012;
     for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) acc += (q.z - bias > texture(sombraMapa, q.xy + vec2(x, y) * px * 1.5).r) ? 0.0 : 1.0;
     return acc / 9.0;
+}
+
+// focos de la sala sobre un punto, con las cuentas del vertex shader del juego: caida lineal con la distancia al cuadrado, cono lineal, N.L sin relleno
+vec3 luces_vertice(vec3 N, vec3 p) {
+    vec3 s = vec3(0.0);
+    for (int i = 0; i < nL; i++) {
+        vec3 d = Lpos[i].xyz - p; float d2 = dot(d, d); float r0 = Lpar[i].x, r1 = Lpar[i].y;
+        float at = clamp((r1 * r1 - d2) / max(r1 * r1 - r0 * r0, 0.01), 0.0, 1.0); if (at <= 0.0) continue;
+        vec3 L = d * inversesqrt(max(d2, 1e-8));
+        if (Lpos[i].w < 0.5) at *= clamp((dot(-L, Ldir[i].xyz) - Lpar[i].z) / max(Lpar[i].w - Lpar[i].z, 1e-4), 0.0, 1.0);
+        at *= clamp(dot(N, L), 0.0, 1.0); if (at <= 0.0) continue;
+        if (i == sombraLuz) at *= sombreado(p, N);
+        s += Lcol[i] * at;
+    }
+    return s;
 }
 
 void main() {
@@ -215,7 +275,9 @@ void main() {
     vec3 col;
     if (clase == 0) {
         vec3 hor = vc;
-        col = base * (pow(max(hor, vec3(0.0)), vec3(2.2)) * horneada + ambiente + dif * dinamica) + esp * espMask * dinamica;
+        if (usaJuego == 1) {                                             // el shader del juego ya sumo la luz de la sala (c200) y los focos
+            col = base;
+        } else col = base * (pow(max(hor, vec3(0.0)), vec3(2.2)) * horneada + ambiente + dif * dinamica) + esp * espMask * dinamica;
     } else if (clase == 3) {
         col = pow(max(vc, vec3(0.0)), vec3(2.2)) * (ambiente * 0.6 + dif * 0.04);
     } else {
@@ -300,13 +362,18 @@ void main() {
 }
 """
 FS_FINAL = """#version 330 core
-in vec2 uv; out vec4 o; uniform sampler2D img; uniform sampler2D bloom; uniform sampler2D aogi; uniform float fuerza; uniform float expo; uniform float kao; uniform float kgi;
+in vec2 uv; out vec4 o; uniform sampler2D img; uniform sampler2D bloom; uniform sampler2D aogi; uniform sampler2D lut; uniform float usaLut; uniform float saturacion; uniform float fuerza; uniform float expo; uniform float kao; uniform float kgi;
 void main() {
     vec4 g = texture(aogi, uv);
     vec3 c = texture(img, uv).rgb * mix(1.0, g.a, kao) + g.rgb * kgi + texture(bloom, uv).rgb * fuerza;
     c *= expo;
-    c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);      // curva filmica (ACES aproximada)
-    o = vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+    c = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));                       // sin curva propia: el juego recorta y pasa por la saturacion y la tabla de la sala
+    c = clamp(mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, saturacion), 0.0, 1.0);
+    if (usaLut > 0.5) {
+        float b = c.b * 31.0; float b0 = floor(b); vec2 q = vec2((c.r * 31.0 + 0.5) / 1024.0, (c.g * 31.0 + 0.5) / 32.0);
+        c = mix(texture(lut, q + vec2(b0 / 32.0, 0.0)).rgb, texture(lut, q + vec2(min(b0 + 1.0, 31.0) / 32.0, 0.0)).rgb, b - b0);
+    }
+    o = vec4(c, 1.0);
 }
 """
 
@@ -396,6 +463,15 @@ class RecursosGL:
             else: gl.glUniform1f(prog.uniformLocation(k), float(v))
         self.quad_vao.bind(); gl.glDrawArrays(0x4, 0, 6); self.quad_vao.release(); prog.release()
 
+    def poner_imagen(self, tabla, saturacion):
+        """Tabla de color (RGBA 32 x 1024) y saturacion de la sala (imagen_sala.py)."""
+        from PySide6 import QtGui
+        if getattr(self, 'lut', None) is not None: self.lut.destroy()
+        self.lut = None; self.saturacion = float(saturacion)
+        if tabla is None: return
+        a = np.ascontiguousarray(tabla); im = QtGui.QImage(a.tobytes(), a.shape[1], a.shape[0], a.shape[1] * 4, QtGui.QImage.Format_RGBA8888)
+        T = self.QO.QOpenGLTexture; t = T(im, T.DontGenerateMipMaps); t.setMinMagFilters(T.Linear, T.Linear); t.setWrapMode(T.ClampToEdge); self.lut = t
+
     def terminar(self, vp_final, fondo=(0.0, 0.0, 0.0)):
         """Bloom (brillo -> blur horizontal -> vertical, dos vueltas) y mezcla final con mapeo de tonos en la pantalla del widget."""
         gl = self.v.gl; self._vp_final = vp_final
@@ -412,6 +488,7 @@ class RecursosGL:
             self._pasada(self.p_blur4, self.ao2, self.ao1.texture(), aw, ah, paso=(1.0 / aw, 0.0))
             self._pasada(self.p_blur4, self.ao1, self.ao2.texture(), aw, ah, paso=(0.0, 1.0 / ah))
         else: kao, kgi = 0.0, 0.0
-        self._pasada(self.p_final, None, self.hdr.texture(), 0, 0, tex_bloom=self.b1.texture(), tex_aogi=self.ao1.texture(), fuerza=BLOOM, expo=EXPOSICION, kao=kao, kgi=kgi)
-        for u_ in (2, 1, 0): gl.glActiveTexture(0x84C0 + u_); gl.glBindTexture(0x0DE1, 0)
+        extra = dict(tex_lut=int(self.lut.textureId())) if getattr(self, 'lut', None) is not None else {}
+        self._pasada(self.p_final, None, self.hdr.texture(), 0, 0, tex_bloom=self.b1.texture(), tex_aogi=self.ao1.texture(), usaLut=1.0 if extra else 0.0, saturacion=getattr(self, 'saturacion', 1.0), **extra, fuerza=BLOOM, expo=EXPOSICION, kao=kao, kgi=kgi)
+        for u_ in (3, 2, 1, 0): gl.glActiveTexture(0x84C0 + u_); gl.glBindTexture(0x0DE1, 0)
         gl.glActiveTexture(0x84C0); gl.glBindTexture(0x0DE1, 0); gl.glDepthMask(True); gl.glEnable(0x0B71); gl.glEnable(0x0BE2)

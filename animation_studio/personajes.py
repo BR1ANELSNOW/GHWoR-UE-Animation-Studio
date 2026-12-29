@@ -385,7 +385,7 @@ def cargar(clave, sk):
                 c = tint.get(U(o + 0x50))
                 if c is not None: J['col'][J['mesh'] == i] = c
     except Exception: pass
-    juego_ = {}
+    juego_ = {}; import shaders_juego as SJ
     try:                                                                       # shaders del juego: plantilla, texturas por ranura y parametros de cada material
         P_ = ES.params_materiales(skin); gd, gt = texturas_globales()
         for i in range(n):
@@ -400,7 +400,7 @@ def cargar(clave, sk):
                         im[k] = TX.decodificar(src, w, h, fm, off)
                     except Exception: pass
                 ks.append(k if k in im else 0)
-            juego_[tk] = (tpl, ks, P_.get(mk, np.zeros((0, 4), np.float32)))
+            juego_[tk] = (tpl, ks, SJ.params_en_registro(tpl, P_.get(mk, np.zeros((0, 4), np.float32))))
     except Exception: pass
     res = dict(J=J, mq=mq, bind=bind, sk=sk_c, mesh_tex=mesh_tex, tex=im, nombre=fi['nombre'], juego=juego_)
     F = J['caras']; mesh_f = J['mesh'][F[:, 0]]; clave_f = np.array([mesh_tex.get(int(m), 0) if mesh_tex.get(int(m), 0) in im else 0 for m in mesh_f], dtype=np.uint64)

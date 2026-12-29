@@ -2,13 +2,14 @@ r"""Lo que el Studio saca de los juegos de cada usuario, sin traerlo adentro: se
 
 - Reconoce cada Guitar Hero por las canciones que trae (no por el nombre de la carpeta): Warriors of Rock (tambien dentro de Ultimate Edition,
   en assets\data), Guitar Hero 5, Band Hero, World Tour, Metallica, Van Halen y Smash Hits. Sirve cualquier carpeta que los contenga.
-- Arma y guarda en %APPDATA%\GHWoR UE Animation Studio\datos_juego\<carpeta elegida>:
+- Arma y guarda en Usuario\datos_juego\<carpeta elegida>:
     biblioteca.pkl   clave de cada animacion (.ska) -> juego y archivo donde esta (ruta relativa a la carpeta de ese juego)
     momentos.pkl     los momentos de banda de las canciones (clips de varios musicos a la vez)
     luces.pkl        las notas de luces de las canciones de WoR, por tipo de seccion
     wt_clases_idx.pkl las clases de clips de World Tour
   y lee de la copia, cuando se piden, las plantillas: template.ska y face_template.ska (canciones de WoR) y el esqueleto.
 Lo que el Studio trae en data\ son solo listas y numeros propios (nombres, reglas, la red de auto clips); ver LEEME_DATOS_DEL_JUEGO.md."""
+import carpeta_propia
 import hashlib, json, os, pathlib, pickle, re, struct, sys, time
 
 VERSION = 3          # subir si cambia como se arma algo (invalida lo guardado)
@@ -80,7 +81,7 @@ def comprimidos(data):
 
 def cache():
     """Carpeta donde queda lo armado para la carpeta de juegos elegida."""
-    base = pathlib.Path(os.environ.get('APPDATA', pathlib.Path.home())) / 'GHWoR UE Animation Studio' / 'datos_juego'
+    base = carpeta_propia.DATOS / 'datos_juego'
     import juego, fuentes_ue
     js = juegos()
     firma = json.dumps([sorted((n, str(p)) for n, p in js.items()), juego.mods(), [str(p) for p in fuentes_ue.carpetas_custom(raiz())]])
@@ -112,8 +113,8 @@ def actualizar_importaciones(avance=lambda s: None):
 
 def aparte(nombre):
     """Un archivo que no sale de GHWoR UE y por eso no viaja en el Studio (los visemas de Rock Band 3): el de data en la copia de desarrollo o el que
-    el usuario tenga en %APPDATA%\\GHWoR UE Animation Studio\\Rock Band 3. Si no esta, None (la boca usa las poses nativas de WoR)."""
-    for d in (AQUI / 'data', pathlib.Path(os.environ.get('APPDATA', pathlib.Path.home())) / 'GHWoR UE Animation Studio' / 'Rock Band 3'):
+    el usuario tenga en Usuario\\Rock Band 3. Si no esta, None (la boca usa las poses nativas de WoR)."""
+    for d in (AQUI / 'data', carpeta_propia.DATOS / 'Rock Band 3'):
         if (d / nombre).is_file(): return pickle.load(open(d / nombre, 'rb'))
     return None
 

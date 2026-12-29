@@ -1,16 +1,17 @@
 """Idioma de la interfaz del Studio: espanol (el del codigo) o ingles.
 
-Se elige en la pantalla de inicio y se guarda en %LOCALAPPDATA%/GHWoR UE Animation Studio/idioma.txt; se aplica al abrir el Studio.
+Se elige en la pantalla de inicio y se guarda en Usuario/idioma.txt; se aplica al abrir el Studio.
 En ingles se interceptan los textos de Qt (botones, etiquetas, menus, avisos, arbol de la biblioteca...) y se traducen:
 1) frase entera (TEXTOS), 2) plantillas con %s/%d (se reconocen con los valores ya puestos), 3) palabras y frases sueltas (PALABRAS).
 """
+import carpeta_propia
 import os, pathlib, re
 
 IDIOMAS = (('es', 'Español'), ('en', 'English'), ('th', 'ไทย'), ('id', 'Bahasa Indonesia'))
 
 
 def _archivo():
-    return pathlib.Path(os.environ.get('LOCALAPPDATA', str(pathlib.Path.home()))) / 'GHWoR UE Animation Studio' / 'idioma.txt'
+    return carpeta_propia.DATOS / 'idioma.txt'
 
 
 def actual():
@@ -27,6 +28,8 @@ def guardar(cod):
 
 
 TEXTOS = {
+    'Guitarrista y bajista': 'Guitarist and bassist', 'guitarrista y bajista': 'guitarist and bassist',
+    'Sirve para los dos: soltala en la fila del guitarrista o en la del bajista.': 'It works for both: drop it on the guitarist row or on the bassist row.',
     'Importar de Blender': 'Import from Blender',
     'Animaciones personalizadas': 'Custom animations',
     'Abre un archivo .blend o una animación enviada desde Blender.': 'Open a .blend file or an animation sent from Blender.',
@@ -134,8 +137,8 @@ TEXTOS = {
     'Abrir proyecto': 'Open project', 'Abrir proyecto…': 'Open project…',
     'Abrí la biblioteca de animaciones y una animación primero': 'Open the animation library and an animation first',
     'Agregar a un pak de canción…': 'Add to a song pak…',
-    'Al exportar, los cortes de cámara cercanos (Guitarrista cerca, Cantante cerca...) van como cámara fija con la toma EXACTA que ves en el Studio, en vez de dejar que el juego elija otra entre varias.':
-        'When exporting, close camera cuts (Guitarist close, Singer close...) go as a fixed camera with the EXACT shot you see in the Studio, instead of letting the game pick another one.',
+    'Al exportar, los cortes de cámara cercanos (Guitarist_CloseUp, Singer_CloseUp...) van como cámara fija con la toma EXACTA que ves en el Studio, en vez de dejar que el juego elija otra entre varias.':
+        'When exporting, close camera cuts (Guitarist_CloseUp, Singer_CloseUp...) go as a fixed camera with the EXACT shot you see in the Studio, instead of letting the game pick another one.',
     'Al momento lo filman sus cámaras.': 'The moment is filmed by its own cameras.',
     'Animación WoR (*.ska.xen *.ska)': 'WoR animation (*.ska.xen *.ska)',
     'Animación agregada a la canción.\nClave: %08x\nRespaldo: %s\nUsala desde un evento de cuerpo (band_playclip) de esa canción.': 'Animation added to the song.\nKey: %08x\nBackup: %s\nUse it from a body event (band_playclip) of that song.',
@@ -197,7 +200,7 @@ TEXTOS = {
     'Hay cambios sin exportar en esta canción.': 'This song has unexported changes.', 'Hay cambios sin guardar. ¿Descartarlos?': 'There are unsaved changes. Discard them?',
     'Hay una copia automatica de esta cancion del %s (por si el Studio se cerro o se colgo). Recuperarla?': 'There is an automatic copy of this song from %s (in case the Studio closed or hung). Recover it?',
     'Huesos y pose': 'Bones and pose', 'Imán a los beats': 'Snap to beats',
-    'La vista 3D no pudo dibujar el escenario:\n%s\n\nSe vuelve al esquema.': 'The 3D view could not draw the venue:\n%s\n\nFalling back to the schematic.',
+    'La vista 3D no pudo dibujar el escenario:\n%s': 'The 3D view could not draw the venue:\n%s',
     'Las tomas lejanas, del escenario, del público o del bajista no se pueden fijar: las sigue eligiendo el juego.': 'Far, stage, crowd or bassist shots cannot be locked: the game keeps choosing them.',
     'Loops sustituidos por el límite de precarga por músico': 'Loops replaced due to the per-musician preload limit',
     'Los ejes son los de la cámara nativa: probalos en el juego y ajustá. Verde = inicio, rojo = fin.': 'Axes are those of the native camera: test them in the game and adjust. Green = start, red = end.',
@@ -216,6 +219,7 @@ TEXTOS = {
     'No se detectaron pares simétricos': 'No symmetric pairs detected', 'No se encontró la copia de prueba de WoR.': 'The WoR test copy was not found.',
     'No se pudo abrir el editor: %r': 'Could not open the editor: %r', 'No se pudo abrir la canción:': 'Could not open the song:', 'No se pudo abrir: %s': 'Could not open: %s',
     'No se pudo actualizar el mod: %r': 'Could not update the mod: %r', 'No se pudo guardar: %s': 'Could not save: %s', 'No se pudo iniciar la vista 3D: %s': 'Could not start the 3D view: %s',
+    'Abriendo la vista 3D…': 'Opening the 3D view…', 'No se pudieron leer los personajes del juego:': "Could not read the game's characters:",
     'No se pudo leer el catálogo de cámaras': 'Could not read the camera catalog',
     'No se pudo leer esta animación (formato no soportado todavía):\n%r': 'Could not read this animation (format not supported yet):\n%r', 'No se pudo preparar el audio: ': 'Could not prepare the audio: ',
     'Nombre de la animación (se usa para calcular la clave):': 'Animation name (used to compute the key):', 'Nombre de la animación dentro de la canción (clave):': 'Animation name inside the song (key):',
@@ -238,7 +242,7 @@ TEXTOS = {
     'Tempo: <b>%g BPM</b> &nbsp; Compás: <b>4/4</b>': 'Tempo: <b>%g BPM</b> &nbsp; Time: <b>4/4</b>', 'Tiempo de mezcla entre cuadros': 'Blend time between frames',
     'Toda la banda': 'Whole band', 'Todos los archivos (*)': 'All files (*)', 'Toma del momento (%d de %d)': 'Moment shot (%d of %d)', 'Toma única': 'Single shot',
     'Tomas sin animación de cuerpo compatible': 'Shots without a compatible body animation', 'Trae %d cámara(s) propia(s), que se ven en ese orden.': 'It brings %d camera(s) of its own, shown in that order.',
-    'Usar una cámara del momento': 'Use a moment camera', 'Vista esquemática (no es el render del juego)': 'Schematic view (not the game render)',
+    'Usar una cámara del momento': 'Use a moment camera',
     'Vista libre · arrastrá para orbitar, rueda para acercar, botón derecho para desplazar': 'Free view · drag to orbit, wheel to zoom, right button to pan',
     'Vista previa de escena': 'Scene preview', 'Vista previa de la animación, de frente (no es una cámara del juego)': 'Animation preview, from the front (not a game camera)',
     'Vista previa del momento (no cambia la cámara)': 'Moment preview (does not change the camera)', 'Vista previa: cámara con animación': 'Preview: animated camera',

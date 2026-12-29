@@ -1,5 +1,9 @@
 """Traduccion al indonesio (Bahasa Indonesia) de la interfaz del Studio (claves = textos en espanol del codigo). Lo que falta aca se muestra en ingles."""
 TEXTOS = {
+    'Abriendo la vista 3D…': 'Membuka tampilan 3D…', 'No se pudieron leer los personajes del juego:': 'Karakter gim tidak dapat dibaca:',
+    'La vista 3D no pudo dibujar el escenario:\n%s': 'Tampilan 3D tidak dapat menggambar panggung:\n%s',
+    'Guitarrista y bajista': 'Gitaris dan bassis', 'guitarrista y bajista': 'gitaris dan bassis',
+    'Sirve para los dos: soltala en la fila del guitarrista o en la del bajista.': 'Bisa untuk keduanya: lepaskan di baris gitaris atau di baris bassis.',
     'Importar de Blender': 'Impor dari Blender',
     'Animaciones personalizadas': 'Animasi kustom',
     'Abre un archivo .blend o una animación enviada desde Blender.': 'Buka berkas .blend atau animasi yang dikirim dari Blender.',
@@ -115,7 +119,7 @@ TEXTOS = {
     'Quitar la selección\tEsc': 'Hapus pilihan\tEsc', 'Regenerando cámaras y animaciones…': 'Membuat ulang kamera dan animasi…',
     'Se ve aplicada en la escena.': 'Terlihat diterapkan di adegan.', 'Si seguís sin exportar, se pierden.': 'Jika lanjut tanpa mengekspor, perubahan hilang.',
     'Tempo: <b>%g BPM</b> &nbsp; Compás: <b>4/4</b>': 'Tempo: <b>%g BPM</b> &nbsp; Birama: <b>4/4</b>', 'Toda la banda': 'Seluruh band', 'Toma del momento (%d de %d)': 'Shot momen (%d dari %d)',
-    'Usar una cámara del momento': 'Pakai kamera momen', 'Vista esquemática (no es el render del juego)': 'Tampilan skema (bukan render game)',
+    'Usar una cámara del momento': 'Pakai kamera momen',
     'Vista libre · arrastrá para orbitar, rueda para acercar, botón derecho para desplazar': 'Tampilan bebas · seret untuk orbit, roda untuk zoom, tombol kanan untuk menggeser',
     'Vista previa de escena': 'Pratinjau adegan', 'Vocalista (Animación)': 'Vokalis (Animasi)',
     'Zoom: de toda la canción a milisegundos (también Ctrl + rueda sobre la línea)': 'Zoom: dari seluruh lagu sampai milidetik (juga Ctrl + roda di timeline)',

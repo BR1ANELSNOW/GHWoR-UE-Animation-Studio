@@ -147,10 +147,15 @@ class Armador:
 
 
 def construir():
-    """Construye recetas desde la instalación elegida, sin copiar modelos ni datos de otra persona."""
-    A = Armador()
+    """Recetas de la instalación elegida: se leen una vez y quedan guardadas hasta que cambien los archivos del juego."""
+    import guardado
     cuerpos = {f['malla']: c for c, f in personajes.fichas().items() if not f.get('mod') and f.get('malla')}
-    out = {}
+    d = juego.datos() / 'pak'; clave = guardado.firma([d / 'qb.pak.xen', d / 'qb.pab.xen', __file__], sorted(cuerpos.items()))
+    return guardado.leer_o_hacer('instrumentos', clave, lambda: _construir(cuerpos))
+
+
+def _construir(cuerpos):
+    A = Armador(); out = {}
     for a in A.perfiles:
         puesto = {i: x for t, i, x in a[2] if isinstance(campo(x, DID), int)}
         f = A.fichas.get((CUERPO, U(campo(puesto[CUERPO], DID)))) if CUERPO in puesto else None

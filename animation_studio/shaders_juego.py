@@ -134,9 +134,12 @@ class Traductor:
     """Traduce un pixel shader Xenos a una funcion GLSL vec4 nombre(vec4 entradas...)."""
 
     def __init__(self, sh, nparam, glob):
+        self.profundidad = any(a == 'g_sampDepthBuffer' for a, rs, ri, rc in sh.ctab)
         self.sh = sh; self.nparam = nparam; self.glob = glob; self.usa_tex = set(); self.usados = set()
 
     def const(self, i):
+        if i == 160 and 200 in self.glob: return 'Gk[%d]' % self.glob[200]          # g_ambientLightColor_PS
+        if 152 <= i <= 155 and i not in self.sh.lit and self.profundidad: return 'vec4(0.0, 0.0, -9.999, 10.0)'          # g_invProjMat: 1/z = d*A + B, de 0.1 a 1000
         if i in self.sh.lit: return 'vec4(%s)' % ', '.join(repr(float(x)) if math.isfinite(x) else '0.0' for x in self.sh.lit[i])
         if i < self.nparam: return 'Mt[%d]' % i
         if i in self.glob: self.usados.add(i); return 'Gk[%d]' % self.glob[i]
@@ -204,9 +207,9 @@ class Traductor:
         elif sop == 12: s = 'trunc(%s)' % S1()
         elif sop == 13: s = 'floor(%s)' % S1()
         elif sop == 14: s = 'exp2(%s)' % S1()
-        elif sop in (15, 16): s = 'log2(%s)' % S1()
-        elif sop in (17, 18, 19): s = '(1.0 / %s)' % S1()
-        elif sop in (20, 21, 22): s = 'inversesqrt(%s)' % S1()
+        elif sop in (15, 16): s = 'log2(max(%s, 1e-37))' % S1()          # sin infinitos: en la consola 0 por lo que sea da 0; aca daba NaN y la pieza salia blanca
+        elif sop in (17, 18, 19): x = S1(); s = '(1.0 / (%s == 0.0 ? 1e-37 : %s))' % (x, x)
+        elif sop in (20, 21, 22): s = 'inversesqrt(max(%s, 1e-37))' % S1()
         elif sop == 26: s = '%s - ps' % S1()
         elif sop in (27, 28, 29, 30):
             cmp_ = {27: '==', 28: '!=', 29: '>', 30: '>='}[sop]; L.append('p = (%s %s 0.0);' % (S1(), cmp_)); s = '(p ? 0.0 : 1.0)'
@@ -383,11 +386,11 @@ def clasificar(dep, c):
     ks = [d[1] for d in dep if d[0] == 'K']
     if not ent: return '0.0'
     if usos <= {5}:
-        e, comp = sorted(ent)[0]
+        e, comp = next((x for x in sorted(ent) if x[1] & 1 == c & 1), sorted(ent)[0])          # con la uv girada o movida por el tiempo depende de las dos: la suya
         idx = e[1]
         return 'tcK(%d).%s' % (idx, 'xy'[comp & 1])
     if usos <= {10}: return 'vcol.%s' % C4[sorted(ent)[0][1]]
-    if 0 in usos and 3 in usos: return '0.0'                     # luces calculadas por vertice: las pone el Studio aparte
+    if 0 in usos and 3 in usos: return 'vlz.%s' % C4[c] if c < 3 and any(164 <= k <= 205 for k in ks) else '0.0'      # focos calculados por vertice (motor_luz.luces_vertice)
     if usos <= {3} or usos <= {3, 6, 7} and 3 in usos and len(usos) == 1: return 'Nw.%s' % C4[c % 3] if c < 3 else '1.0'
     if usos <= {6}: return 'Tw.%s' % C4[c % 3] if c < 3 else '1.0'
     if usos <= {7}: return 'Bw.%s' % C4[c % 3] if c < 3 else '1.0'
@@ -409,8 +412,8 @@ def lm_indice(vs):
 
 
 def sombras_de_relleno(r):
-    """En algunas salas (sobre todo las de GH5) muchos materiales traen en m_sampShadowMap una textura blanca de relleno en vez de la luz horneada:
-    multiplicada por la escala de luz quema todo. Se cambia por un gris al nivel mediano de los mapas de sombra de verdad de la misma sala."""
+    """Materiales sin la textura de su mapa de luz: va blanca, que es no oscurecer nada (la unidad quedaba con la textura de otro material).
+    Con «Luces» apagado, ademas, luz_juego deja la sala a un nivel que se vea segun lo oscuros que sean sus mapas."""
     import numpy as np
     T, J = r.get('tex', {}), r.get('juego', {}); lib = biblioteca(); medias = {}; donde = []
     for mk, (t, ks, pa) in J.items():
@@ -426,18 +429,26 @@ def sombras_de_relleno(r):
     reales = [v for v in medias.values() if v < 0.9]
     if reales:                                                            # exposicion de la sala: las de dia traen la luz horneada mucho mas clara
         med = float(np.median(reales)); r['luz_juego'] = float(min(LUZ_NEUTRA, max(0.7, LUZ_NEUTRA * EXPOSICION / max(med, 1e-3))))
-    if not donde or (len(reales) == len(medias) and all(k is not None for mk, ri, k in donde)): return
-    nivel = float(np.median(reales)) if reales else 0.2
-    GRIS = 0x5E0B4A00; T[GRIS] = np.full((4, 4, 4), [int(nivel * 255)] * 3 + [255], np.uint8)
+    if all(k is not None for mk, ri, k in donde): return
+    BLANCO = 0x5E0B4A00; T[BLANCO] = np.full((4, 4, 4), 255, np.uint8)
     for mk, ri, k in donde:
-        if k is None or medias[k] >= 0.9:
+        if k is None:
             r.setdefault('relleno', set()).add(mk)
-            t, ks, pa = J[mk]; ks = list(ks) + [0] * (ri + 1 - len(ks)); ks[ri] = GRIS; J[mk] = (t, ks, pa)
+            t, ks, pa = J[mk]; ks = list(ks) + [0] * (ri + 1 - len(ks)); ks[ri] = BLANCO; J[mk] = (t, ks, pa)
+
+
+def params_en_registro(plantilla, pa):
+    """Parametros del material puestos en su registro. En los HairShader* el archivo trae m_psEdgeSpecularPower primero y los demas detras: c0 es el
+    segundo del archivo. Medido en los cuatro musicos por defecto: asi cada color, ancho y mezcla cae en el registro que nombra su CTAB."""
+    lib = biblioteca(); n = lib.plantillas.get(plantilla) or ''; m = lib.material(plantilla) if n.startswith('Hair') else None
+    k = next((ri for nom, rs, ri, rc in m[0].ctab if nom == 'm_psEdgeSpecularPower'), 0) if m else 0
+    if not k or len(pa) <= k: return pa
+    return np.concatenate([pa[1:k + 1], pa[:1], pa[k + 1:]])
 
 
 def de_personajes():
     """Plantillas de piel y pelo de los personajes (SkinShader*, HairShader*)."""
-    return {c for c, n in biblioteca().plantillas.items() if n.startswith('Skin')}          # el pelo sigue con su color propio (colores_pelo): sus parametros no calzan
+    return {c for c, n in biblioteca().plantillas.items() if n.startswith(('Skin', 'Hair'))}
 
 
 def preparar(plantillas):
@@ -462,6 +473,8 @@ def preparar(plantillas):
             else: args.append('vec4(0.0)')
         if lib.plantillas[crc].startswith(('Skin', 'Hair')):              # personajes: lo que el vertex shader saca de constantes (oclusion, blanco) vale 1
             args = ['vec4(1.0)' if x_ == 'vec4(vw4.x, 0.0, 0.0, 0.0)' else x_ for x_ in args]
+        if tr.profundidad:                                                # bordes suaves (agua, humo): la posicion en pantalla; el fondo cuenta como lejos
+            args = ['vec4(0.0, 0.0, gl_FragCoord.z, 1.0)' if x_ == 'vec4(vw4.x, vw4.y, vw4.z, vw4.w)' else x_ for x_ in args]
         info[crc] = dict(id=ids, nombre=lib.plantillas[crc], args=args, samplers=samp, npar=npar, lm=lm_indice(vs), glsl=f)
         funcs.append(f)
     desp = ['vec4 material_juego(int id) {']
@@ -474,7 +487,7 @@ DECL = """
 in vec4 vtA; in vec4 vtB; in vec4 vtC; in vec4 vca;
 uniform int usaJuego; uniform int matId; uniform vec4 Mt[16]; uniform vec4 Gk[18];
 uniform sampler2D T0; uniform sampler2D T1; uniform sampler2D T2; uniform sampler2D T3; uniform sampler2D T4; uniform sampler2D T5; uniform sampler2D T6; uniform sampler2D T7;
-vec3 Nw; vec3 Tw; vec3 Bw; vec4 vw4; vec4 vcol;
+vec3 Nw; vec3 Tw; vec3 Bw; vec4 vw4; vec4 vcol; vec3 vlz;
 vec2 tcK(int k) { if (k == 0) return vtA.xy; if (k == 1) return vtA.zw; if (k == 2) return vtB.xy; if (k == 3) return vtB.zw; if (k == 4) return vtC.xy; return vtC.zw; }
 vec4 mt(int s, vec2 uv) {
     if (s == 0) return texture(T0, uv); if (s == 1) return texture(T1, uv); if (s == 2) return texture(T2, uv); if (s == 3) return texture(T3, uv);
@@ -494,6 +507,7 @@ USO = """
         vec3 dp1 = dFdx(vw), dp2 = dFdy(vw); vec2 du1 = dFdx(vtA.xy), du2 = dFdy(vtA.xy);
         vec3 T_ = dp1 * du2.y - dp2 * du1.y; vec3 B_ = dp2 * du1.x - dp1 * du2.x;
         Tw = normalize(T_ + vec3(1e-6, 0.0, 0.0)); Bw = normalize(B_ + vec3(0.0, 0.0, 1e-6));
+        vlz = luces_vertice(Nw, vw) * __LZV__;          // sala y personajes: point y spot (g_pointLight/g_spotLight del vertex shader)
         vec4 g = material_juego(matId);
         if (any(isnan(g)) || any(isinf(g))) g = vec4(base, a);
         g = clamp(g, vec4(0.0), vec4(TOPE_JUEGO, TOPE_JUEGO, TOPE_JUEGO, 16.0));          // lamparitas y emisivos: sin quemar la imagen
@@ -512,11 +526,12 @@ TOPE_JUEGO = float(os.environ.get('STUDIO_TOPE_JUEGO', '1.6'))
 BORDE_PIEL = float(os.environ.get('STUDIO_BORDE_PIEL', '0.12'))          # ancho del borde de la piel (rampa sintetica)
 ANCLA_DECL = 'uniform vec3 luzColor;'
 ANCLA_HOR = '        vec3 hor = vc;'
-VC_NEUTRO = float(os.environ.get('STUDIO_VC_JUEGO', '2.0'))         # escala del color de vertice en los materiales del juego (sin calibrar contra el juego)
+VC_NEUTRO = float(os.environ.get('STUDIO_VC_JUEGO', '1.0'))         # el vertex shader del juego pasa el color de vertice tal cual
+LUZ_VERTICE = float(os.environ.get('STUDIO_LUZ_VERTICE', '1.0'))
 ANCLA_USO = '    base = pow(max(base, vec3(0.0)), vec3(2.2));'
 
 
-EXPO_PIEL = float(os.environ.get('STUDIO_EXPO_PIEL', '0.35'))           # escala de las luces de la sala al pasarlas a la piel del juego
+EXPO_PIEL = float(os.environ.get('STUDIO_EXPO_PIEL', '1.0'))           # escala de las luces de la sala al pasarlas a la piel del juego
 ESP_PIEL = float(os.environ.get('STUDIO_ESP_PIEL', '1.0'))             # escala del brillo especular de las luces de la piel
 
 
@@ -524,31 +539,26 @@ def luces_personaje(L, pos, amb, cam):
     """Las constantes globales de luz de la piel del juego (Gk, 18 vec4) para un musico en pos, como las arma el juego:
     c161 direccion de la luz principal, c162 su color difuso, c163 su color especular; c164/165, c166/167, c168/169 direccion y color especular de
     otras tres; c200 + c201/202/203 (por eje x, y, z) = ambiente con la luz difusa del resto; c240-243 la inversa de la vista (c243 = camara).
-    L = luces del cuadro [(pos+tipo, dir+extra, rgb, (r0, r1, cono0, cono1))]. Las direcciones van como viaja la luz (el shader usa -dir)."""
+    L = las luces 'dir' del musico (motor_luz.es_dir; las point y spot van por vertice) [(pos+tipo, dir+extra, rgb, (r0, r1, cono0, cono1))]. Las direcciones van como viaja la luz (el shader usa -dir)."""
     import numpy as np
     G = np.zeros((18, 4), np.float32); pos = np.asarray(pos, np.float32)
     cs = []
-    for lp, ld, lc, lpar in L:
+    for lp, ld, lc, lpar in L:                                             # misma caida que el vertex shader del juego (motor_luz.luces_vertice)
         d = np.asarray(lp[:3], np.float32) - pos; dist = float(np.linalg.norm(d))
         if dist < 1e-4: continue
-        Ld = d / dist; at = 1.0 - min(max((dist - lpar[0]) / max(lpar[1] - lpar[0], 0.01), 0.0), 1.0); at *= at
-        if lp[3] < 0.5:
-            x = float(np.dot(-Ld, np.asarray(ld[:3], np.float32))); t = min(max((x - lpar[2]) / max(lpar[3] - lpar[2], 1e-4), 0.0), 1.0); at *= t * t * (3 - 2 * t)
-        if Ld[1] < -0.05: at *= 0.2                                         # luces de piso: pegan poco
+        Ld = d / dist; at = min(max((lpar[1] ** 2 - dist ** 2) / max(lpar[1] ** 2 - lpar[0] ** 2, 0.01), 0.0), 1.0)
+        if lp[3] < 0.5: at *= min(max((float(np.dot(-Ld, np.asarray(ld[:3], np.float32))) - lpar[2]) / max(lpar[3] - lpar[2], 1e-4), 0.0), 1.0)
         if at <= 1e-4: continue
-        c = np.asarray(lc, np.float32) * at * EXPO_PIEL
-        cs.append((float(c.max()), Ld, c))
+        c = np.asarray(lc, np.float32) * at * EXPO_PIEL; cs.append((float(c.max()), Ld, c, float(ld[3])))
     cs.sort(key=lambda x: -x[0])
-    sh0 = np.asarray(amb, np.float32) * 0.85; sh = np.zeros((3, 3), np.float32); sh[1] += np.asarray(amb, np.float32) * 0.35     # ambiente: mas de arriba
-    for k, (_, Ld, c) in enumerate(cs):
+    sh0 = np.asarray(amb, np.float32).copy(); sh = np.zeros((3, 3), np.float32)
+    for k, (_, Ld, c, e) in enumerate(cs):
         if k > 0: sh0 = sh0 + c * 0.32; sh += np.outer(Ld, c) * 0.5          # difusa de las demas luces en el ambiente (lobulo coseno)
     if cs:
-        _, Ld, c = cs[0]; G[0, :3] = -Ld; G[1, :3] = c; G[2, :3] = c * ESP_PIEL
+        _, Ld, c, e = cs[0]; G[0, :3] = -Ld; G[1, :3] = c; G[2, :3] = c * e * ESP_PIEL
     for k, (i_d, i_c) in enumerate(((3, 4), (5, 6), (7, 8))):
-        if k + 1 < len(cs): _, Ld, c = cs[k + 1]; G[i_d, :3] = -Ld; G[i_c, :3] = c * ESP_PIEL
+        if k + 1 < len(cs): _, Ld, c, e = cs[k + 1]; G[i_d, :3] = -Ld; G[i_c, :3] = c * e * ESP_PIEL
         else: G[i_d, :3] = (0.0, -1.0, 0.0)
-    tot = float((sh0 + (cs[0][2] if cs else 0.0) + np.abs(sh).sum(0)).max()); k = 1.0 / (1.0 + 0.45 * max(tot - 1.0, 0.0))     # muchas luces juntas no queman (como el Studio)
-    G[:9, :3] *= k; sh0 = sh0 * k; sh = sh * k
     G[9, :3] = sh0; G[10, :3] = sh[0]; G[11, :3] = sh[1]; G[12, :3] = sh[2]; G[9, 3] = 1.0
     G[13:17] = cam; G[17] = 0.0
     return G
@@ -560,4 +570,4 @@ def fs_con_juego(fs, codigo=None):
     if ANCLA_DECL not in fs or ANCLA_USO not in fs: return fs
     fs = fs.replace(ANCLA_DECL, DECL.replace('BORDE_PIEL', '%.3f' % max(BORDE_PIEL, 1e-3)) + '\n' + codigo + '\n' + ANCLA_DECL, 1).replace('__VCJ__', '%.4f' % VC_NEUTRO)
     fs = fs.replace(ANCLA_HOR, '        vec3 hor = (usaJuego == 1) ? vec3(1.0) : vc;', 1)
-    return fs.replace(ANCLA_USO, USO.replace('__VCJ__', '%.4f' % VC_NEUTRO).replace('TOPE_JUEGO', '%.3f' % TOPE_JUEGO) + ANCLA_USO, 1)
+    return fs.replace(ANCLA_USO, USO.replace('__VCJ__', '%.4f' % VC_NEUTRO).replace('__LZV__', '%.4f' % LUZ_VERTICE).replace('TOPE_JUEGO', '%.3f' % TOPE_JUEGO) + ANCLA_USO, 1)

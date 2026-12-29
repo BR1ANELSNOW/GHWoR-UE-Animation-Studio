@@ -4,6 +4,8 @@ __pycache__/
 *.log
 build/
 .venv/
+# ajustes, caches y temporales de cada uno
+Usuario/
 # pesa mas de 100 MB y GitHub no lo acepta: build.ps1 lo busca
 animation_studio/vendor/ffmpeg/ffmpeg.exe
 # nada de los juegos

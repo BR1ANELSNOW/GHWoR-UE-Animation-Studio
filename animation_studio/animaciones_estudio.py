@@ -4,6 +4,7 @@ Estan en data/estudio: un .ska por animacion y indice.json (los hace tools/herra
 el musico deja su instrumento, hace el clip y despues lo vuelve a agarrar. Viajan adentro de la cancion.
 
 El catalogo cuenta 60 cuadros por segundo, como los demas momentos; la clase del clip, 30, que es como los cuenta el juego."""
+import carpeta_propia
 import hashlib, json, os, pathlib, threading, time
 
 from qblib import key
@@ -51,7 +52,7 @@ def _gesto(k):
         import core, gestos_wor
         _L = _L or core.Library(); base = (CARPETA / ('%08x.ska' % key('estudio_medita_v'))).read_bytes(); orig = _L.del_juego(gestos_wor.CUERPO[c][0])
         if orig is None: return None
-        f = pathlib.Path(os.environ.get('LOCALAPPDATA', str(pathlib.Path.home()))) / 'GHWoR UE Animation Studio' / 'cache_estudio' / ('%08x_%s.ska' % (k, hashlib.md5(b'%d' % gestos_wor.VERSION + base + orig).hexdigest()[:12]))
+        f = carpeta_propia.DATOS / 'cache_estudio' / ('%08x_%s.ska' % (k, hashlib.md5(b'%d' % gestos_wor.VERSION + base + orig).hexdigest()[:12]))
         try: d = f.read_bytes()
         except OSError: d = None
         if not d:

@@ -1,4 +1,5 @@
 """Editor de linea de tiempo de una cancion de WoR (estilo secuenciador): chart, camaras, animaciones de banda, lipsync y luces."""
+import carpeta_propia
 import time
 import pickle
 import copy, os, pathlib, random, shutil, struct, sys
@@ -21,6 +22,13 @@ CAM_NOMBRES = {8: 'Guitarrista cerca', 9: 'Guitarrista 2', 10: 'Guitarrista lejo
                57: 'Vertical de frente', 58: 'Vertical de atrás', 60: 'Guitarrista a través del escenario', 61: 'Cantante a través del escenario', 62: 'Cantante extra',
                63: 'Guitarrista extra', 64: 'Baterista extra (no usada por WoR)', 65: 'Bajista extra (no usada por WoR)', 66: 'Baterista extra 2 (no usada por WoR)', 67: 'Baterista extra 3 (no usada por WoR)', 68: 'Baterista extra 4',
                69: 'Guitarrista extra 2', 74: 'Órbita 2', 75: 'Órbita'}
+# Nombre de cada nota en la tabla de camaras del juego: es el que se muestra, igual que en la documentacion de los modders.
+CAM_TABLA = {8: 'Guitarist_CloseUp', 9: 'Guitarist_Stage', 10: 'Guitarist_Mocap01', 11: 'Guitarist_Mocap02', 13: 'Singer_CloseUp', 14: 'Singer_Stage', 15: 'Singer_Mocap01', 16: 'Singer_Mocap02',
+             18: 'Bassist_CloseUp', 19: 'Bassist_Stage', 20: 'Bassist_Mocap01', 21: 'Bassist_Mocap02', 23: 'Drummer_CloseUp', 24: 'Drummer_Stage', 25: 'Drummer_Mocap01', 26: 'Drummer_Mocap02',
+             28: 'Longshot', 29: 'Midshot', 30: 'Venue_Midshot', 31: 'Generic_Stage_Shot', 33: 'Solo_Guitar', 34: 'Solo_Vocal', 35: 'Solo_Drum', 36: 'Solo_Bass', 38: 'Single', 40: 'Special01', 41: 'Special02',
+             43: 'Audience', 45: 'ZOOM_In', 46: 'ZOOM_Out', 48: 'Spotlight', 57: 'Verts_Front', 58: 'Verts_Rear', 60: 'G_across_stage', 61: 'S_across_stage', 62: 'Singer_Vert', 63: 'Guitarist_Vert',
+             64: 'Drummer_Vert', 65: 'Bassist_Vert', 66: 'D_across_stage_S', 67: 'D_across_stage_G', 68: 'Drummer_Motion', 69: 'Guitar_Face_Pan', 74: 'Orbit_Low', 75: 'Orbit_High'}
+CAM_TABLA.update({3 + i: 'Moment%02d' % (i + 1) for i in range(4)}); CAM_TABLA.update({90 + i: 'Moment%02d' % (i + 1) for i in range(10)})
 CAM_COLORES = {8: '#e8a33d', 13: '#d9534f', 18: '#5bc0de', 23: '#9b6bd1', 28: '#6ab04c', 33: '#c0508f', 38: '#7f8c8d', 43: '#c8c84a', 45: '#e67e22', 48: '#7f8c8d', 57: '#4a7fd0',
                60: '#e8a33d', 61: '#d9534f', 62: '#d9534f', 63: '#e8a33d', 64: '#9b6bd1', 65: '#5bc0de', 66: '#9b6bd1', 69: '#e8a33d', 74: '#16a085'}
 ROLES = [('guitarrista', 0x3ac1877c, '#e8a33d'), ('bajista', 0x6e965b60, '#5bc0de'), ('cantante', 0xc2a28080, '#d9534f')]
@@ -35,7 +43,7 @@ NOTAS_LUZ = [58, 57, 82, 83, 81, 40, 78, 75, 94, 95, 77, 97, 96, 92, 93, 76, 91,
 def nombre_toma(n, defecto=None):
     if 128 <= n <= 147:          # escenario redondo de GH Metallica en Ultimate Edition: cinco tomas por lado
         return '%s, lado %s (escenario redondo)' % (('Cantante', 'Guitarrista', 'Bajista', 'Escenario', 'Público')[(n - 128) % 5], 'ABCD'[(n - 128) // 5])
-    return CAM_NOMBRES.get(n) or (defecto if defecto is not None else 'Cámara %d' % n)
+    return CAM_TABLA.get(n) or CAM_NOMBRES.get(n) or (defecto if defecto is not None else 'Cámara %d' % n)
 
 
 def color_cam(n):
@@ -111,6 +119,15 @@ class Linea(QtWidgets.QWidget):
         self.sel = (self.multi[0][0], self.indice(*self.multi[0])) if self.multi else None
         if avisar: self.seleccion.emit(self.sel)
         self.update()
+
+    def rango_hasta(self, clave, obj):
+        """Lo que hay entre el bloque principal de la seleccion y este: en la misma fila, todos los del medio; en filas distintas, los de todas las filas
+        de por medio que empiezan en ese tramo. El principal queda primero, asi otro Shift+clic vuelve a medir desde el mismo."""
+        if not self.multi: return [(clave, obj)]
+        k0, o0 = self.multi[0]; y0, y1 = sorted((self.fila_y(k0)[0], self.fila_y(clave)[0])); t0, t1 = sorted((o0[0], obj[0]))
+        misma = {k0, clave}          # filas que comparten lugar (cam y cp)
+        dentro = [(k, self.lista_de(k)[i]) for k, i, a, b in self.bloques() if (k in misma if y0 == y1 else y0 <= self.fila_y(k)[0] <= y1) and t0 <= self.lista_de(k)[i][0] <= t1]
+        return [(k0, o0)] + [x for x in dentro if x[1] is not o0]
 
     def resinc(self):
         """Tras reordenar, borrar o deshacer: conserva lo que siga existiendo."""
@@ -412,8 +429,7 @@ class Linea(QtWidgets.QWidget):
             if mod & QtCore.Qt.ControlModifier:                                   # Ctrl: suma o quita de la seleccion
                 self.fijar([x for x in self.multi if x[1] is not obj] if self.en_sel(b[0], obj) else self.multi + [(b[0], obj)]); return
             if mod & QtCore.Qt.ShiftModifier:
-                if not self.en_sel(b[0], obj): self.fijar(self.multi + [(b[0], obj)])
-                return
+                self.fijar(self.rango_hasta(b[0], obj)); return                    # Shift: todo lo que hay desde el principal hasta este
             if not (self.en_sel(b[0], obj) and len(self.multi) > 1): self.fijar([(b[0], obj)])
             else: self.fijar([(b[0], obj)] + [x for x in self.multi if x[1] is not obj])          # pasa a ser el principal, el grupo sigue seleccionado
             lista = self.lista_de(b[0])
@@ -531,7 +547,7 @@ class Linea(QtWidgets.QWidget):
             a = m.addAction('%d elementos seleccionados' % n); a.setEnabled(False)
         if b and filas == {'cam'}:
             sub = m.addMenu('Cambiar cámara a')
-            for nn, nom in CAM_NOMBRES.items(): sub.addAction('%s (%d)' % (nom, nn), lambda nn=nn: ed.set_cam_sel(nn))
+            for nn in CAM_NOMBRES: sub.addAction('%s (%d)' % (nombre_toma(nn), nn), lambda nn=nn: ed.set_cam_sel(nn))
         if b and filas == {'lw'}:
             sub = m.addMenu('Cambiar luz a')
             for titulo, lista in LUZ.por_grupo():
@@ -574,7 +590,7 @@ class Linea(QtWidgets.QWidget):
         if e.mimeData().hasFormat(UI.Navegador.MIME): e.acceptProposedAction()
     def dragMoveEvent(self, e): e.acceptProposedAction()
     def dropEvent(self, e):
-        d = bytes(e.mimeData().data(UI.Navegador.MIME)).decode().split(':'); t = self.snap(self.ms_de(e.position().x())); self.ed.agregar(d, t); e.acceptProposedAction()
+        d = bytes(e.mimeData().data(UI.Navegador.MIME)).decode().split(':'); t = self.snap(self.ms_de(e.position().x())); self.ed.agregar(d, t, self.fila_en(e.position().y())); e.acceptProposedAction()
 
     def wheelEvent(self, e):
         if e.modifiers() & QtCore.Qt.ShiftModifier: e.ignore(); return
@@ -612,7 +628,7 @@ RETRASO_JUEGO = 0          # ms de retraso de la imagen al reproducir (el video 
 
 
 def _archivo_retraso():
-    return pathlib.Path(os.environ.get('LOCALAPPDATA', '.')) / 'GHWoR UE Animation Studio' / 'retraso_juego.txt'
+    return carpeta_propia.DATOS / 'retraso_juego.txt'
 
 
 def retraso_guardado():
@@ -643,7 +659,7 @@ def _registrar_error_exportar(ed):
     """Guarda la pila del error y el plan de la cancion para poder reproducir una exportacion que fallo."""
     import traceback, json
     try:
-        d = pathlib.Path(os.environ.get('APPDATA', '.')) / 'GHWoR UE Animation Studio' / 'errores'; d.mkdir(parents=True, exist_ok=True)
+        d = carpeta_propia.DATOS / 'errores'; d.mkdir(parents=True, exist_ok=True)
         f = d / ('exportar_%s.txt' % time.strftime('%Y%m%d_%H%M%S'))
         plan = {k: v for k, v in ed.plan.items() if not k.startswith('_')}
         f.write_text(traceback.format_exc() + '\n\nPLAN\n' + json.dumps(plan, default=repr, ensure_ascii=False), encoding='utf-8')
@@ -682,7 +698,7 @@ class Editor(QtWidgets.QDialog):
         b = boton('💾  Exportar', lambda: self.exportar(), 'export'); b.setToolTip('Te pregunta en qué carpeta guardar la canción. Si elegís la del juego (la que tiene GHWoRRecomp.exe), va como contenido descargable.')
         v.addLayout(top)
         # navegador | escena | panel derecho
-        self.pool = rb3_pak.pool_loops(); cams = dict(CAM_NOMBRES)
+        self.pool = rb3_pak.pool_loops()
         sup = QtWidgets.QSplitter(QtCore.Qt.Horizontal)
         izq = QtWidgets.QWidget(); izq.setObjectName('panel'); li = QtWidgets.QVBoxLayout(izq); li.setContentsMargins(10, 10, 10, 10)
         tt = QtWidgets.QLabel('Biblioteca'); tt.setObjectName('titulo'); li.addWidget(tt)
@@ -715,14 +731,17 @@ class Editor(QtWidgets.QDialog):
             import escenario as ES_m
             ES_m.fijar_raiz(getattr(padre, 'aj', {}).get('root') or juego.raiz())
             self.pers_ok = personajes.disponibles()
-        except Exception: self.pers_ok = []
+            fallas = personajes.errores_lectura()
+        except Exception as ex: self.pers_ok = []; fallas = [repr(ex)]; personajes._log('ERROR ' + repr(ex))
         for letra, nombre in (('g', 'Guitarrista'), ('b', 'Bajista'), ('v', 'Cantante'), ('d', 'Baterista')):
             c = QtWidgets.QComboBox(); c.setMinimumWidth(110); c.setToolTip('Elegí el mismo personaje (o uno del mismo sexo) que usás en el juego: los loops de hombre y de mujer son distintos.')
             for k, n in self.pers_ok: c.addItem(n, k)
             c.setCurrentIndex(max(0, c.findData(personajes.por_defecto(letra)))); c.currentIndexChanged.connect(lambda _=0, l=letra: self.cambiar_modelo(l))
-            fila_m.addWidget(QtWidgets.QLabel(nombre + ':')); fila_m.addWidget(c); self.cmod_pers[letra] = c
+            fila_m.addWidget(QtWidgets.QLabel(nombre + ':')); fila_m.addWidget(c); self.cmod_pers[letra] = c; c.setVisible(bool(self.pers_ok))
+        if not self.pers_ok:
+            av = QtWidgets.QLabel('No se pudieron leer los personajes del juego:' + chr(10) + (fallas[0] if fallas else str(juego.raiz())) + chr(10) + str(personajes.ruta_log())); av.setWordWrap(True); av.setStyleSheet('color:#ff8a80'); lc.addWidget(av)
         fila_m.addStretch(1); lc.addLayout(fila_m); self.cmod_pers_fila = fila_m
-        self.pila = QtWidgets.QStackedWidget(); self.pila.addWidget(self.escena); self.vista3d = None
+        self.pila = QtWidgets.QStackedWidget(); self.sin_3d = QtWidgets.QLabel('Abriendo la vista 3D…'); self.sin_3d.setAlignment(QtCore.Qt.AlignCenter); self.sin_3d.setWordWrap(True); self.sin_3d.setMinimumSize(380, 250); self.pila.addWidget(self.sin_3d); self.vista3d = None
         from taller_animacion import importar_blender
         self.b_blender = QtWidgets.QPushButton('Importar de Blender')
         self.b_blender.clicked.connect(lambda: importar_blender(self))
@@ -758,7 +777,7 @@ class Editor(QtWidgets.QDialog):
         except Exception: pass
         self.cguit.toggled.connect(self.cantante_guitarra); tr.addWidget(self.cguit); tr.addSpacing(10)
         self.cforz = QtWidgets.QCheckBox('Fijar cámaras cercanas'); self.cforz.setChecked(self.plan.get('forzar_camaras', False))
-        self.cforz.setToolTip('Al exportar, los cortes de cámara cercanos (Guitarrista cerca, Cantante cerca...) van como cámara fija con la toma EXACTA que ves en el Studio, en vez de dejar que el juego elija otra entre varias.' + chr(10) + 'Las tomas lejanas, del escenario, del público o del bajista no se pueden fijar: las sigue eligiendo el juego.' + chr(10) + 'Normalmente va apagado: con el mod Camaras del Studio el juego ya elige la misma toma, y una camara fija no sigue al musico.')
+        self.cforz.setToolTip('Al exportar, los cortes de cámara cercanos (Guitarist_CloseUp, Singer_CloseUp...) van como cámara fija con la toma EXACTA que ves en el Studio, en vez de dejar que el juego elija otra entre varias.' + chr(10) + 'Las tomas lejanas, del escenario, del público o del bajista no se pueden fijar: las sigue eligiendo el juego.' + chr(10) + 'Normalmente va apagado: con el mod Camaras del Studio el juego ya elige la misma toma, y una camara fija no sigue al musico.')
         self.cforz.toggled.connect(lambda v: self.plan.__setitem__('forzar_camaras', bool(v))); tr.addWidget(self.cforz); tr.addSpacing(10)
         self.iman = QtWidgets.QCheckBox('Imán a los beats'); self.iman.setChecked(False); tr.addWidget(self.iman); tr.addSpacing(10); tr.addWidget(self.lbl)
         tr.addWidget(QtWidgets.QLabel('Zoom')); self.zs = QtWidgets.QSlider(QtCore.Qt.Horizontal); self.zs.setRange(0, 1000); self.zs.setValue(barra_de_zoom(14.0)); self.zs.setFixedWidth(220); self.zs.setToolTip('Zoom: de toda la canción a milisegundos (también Ctrl + rueda sobre la línea)'); self.zs.valueChanged.connect(lambda x: self.zoom_a(zoom_de_barra(x))); tr.addWidget(self.zs)
@@ -779,7 +798,7 @@ class Editor(QtWidgets.QDialog):
         for n, nom in CAM_NOMBRES.items():
             if 'no usada' in nom or n in rb3_pak.CAMARAS_DE_RELLENO: continue
             quien = next((v for v, _ in M.values() if nom.startswith(v)), 'Escenario, público y efectos')
-            poner('cam', (wor, quien), nom, 'cam:%d' % n, 'Corte de cámara de la sala. No cambia lo que hacen los músicos. La toma depende de la sala y del segundo donde la pongas: se ve la que saldría en el cabezal.')
+            poner('cam', (wor, quien), '%s (%d)' % (nombre_toma(n), n), 'cam:%d' % n, nom + chr(10) + 'Corte de cámara de la sala. No cambia lo que hacen los músicos. La toma depende de la sala y del segundo donde la pongas: se ve la que saldría en el cabezal.')
         try:
             cat = pickle.load(open(pathlib.Path(__file__).resolve().parent / 'data' / 'catalogo_camaras.pkl', 'rb'))['camaras']
         except Exception as ex:
@@ -795,22 +814,22 @@ class Editor(QtWidgets.QDialog):
             else:
                 poner('cam', (J(c['juego']), quien), '%s  ·  %.1f s' % (nom, c['seg']), 'camlib:%d' % c['k'],
                       'Cámara de otro clip, sin animación propia: sigue a %s y reinicia desde el principio la animación que tenga en ese momento.' % quien.lower())
-        nombres_rol = {r: M[l][0] for r, l in ((self.ROL_G, 'g'), (self.ROL_B, 'b'), (self.ROL_V, 'v'))}
-        wt = rb3_pak.pool_wt()
+        nombres_rol = {self.ROL_G: UI.GUIT_Y_BAJO, self.ROL_V: M['v'][0]}          # los de cuerdas, juntos: sirven para los dos
+        wt = rb3_pak.pool_wt(); elige = chr(10) + UI.ELIGE_FILA
         for rol, quien in nombres_rol.items():
-            vistas = set()
-            for a, b, n in self.pool[rol]:
+            vistas = set(); de = [(rol, x) for x in self.pool[rol]] + ([(self.ROL_B, x) for x in self.pool[self.ROL_B]] if rol == self.ROL_G else [])
+            for rol_, (a, b, n) in de:
                 if (a, b) in vistas or UI.nombre_anim(a).lower().endswith('_male_default'): continue      # pose de reposo, no es una animacion
                 vistas.add((a, b)); origen = idx[a][0] if a in idx else 'Warriors of Rock'
-                poner('anim', (J(origen), quien), NES.nombre_vis(a), 'loop:%d:%d:%d' % (rol, a, b),
-                      'ANIMACIÓN de %s: se repite hasta la siguiente de esa fila. No cambia la cámara.' % quien.lower())
-            for k, nombre, origen, seg, tam in wt.get(rol, ()):
+                poner('anim', (J(origen), quien), NES.nombre_vis(a), 'loop:%d:%d:%d' % (rol_, a, b),
+                      'ANIMACIÓN de %s: se repite hasta la siguiente de esa fila. No cambia la cámara.' % quien.lower() + (elige if rol == self.ROL_G else ''))
+            for rol_, (k, nombre, origen, seg, tam) in [(rol, x) for x in wt.get(rol, ())] + ([(self.ROL_B, x) for x in wt.get(self.ROL_B, ())] if rol == self.ROL_G else []):
                 if (k, k) in vistas or k not in idx: continue
                 vistas.add((k, k))
-                poner('anim', (J('World Tour'), quien), '%s  ·  %.0f s' % (nombre, seg), 'loop:%d:%d:%d' % (rol, k, k),
-                      'ANIMACIÓN de %s, de World Tour: viaja adentro de la canción. No cambia la cámara.' % quien.lower())
+                poner('anim', (J('World Tour'), quien), '%s  ·  %.0f s' % (nombre, seg), 'loop:%d:%d:%d' % (rol_, k, k),
+                      'ANIMACIÓN de %s, de World Tour: viaja adentro de la canción. No cambia la cámara.' % quien.lower() + (elige if rol == self.ROL_G else ''))
         for letra, lista in rb3_pak.pool_rb3().items():
-            rol = rb3_pak.ROL_DE_LETRA[letra]; quien = M[letra][0]
+            rol = rb3_pak.ROL_DE_LETRA[letra]; quien = UI.GUIT_Y_BAJO if letra in 'gb' else M[letra][0]
             for k, nombre, origen, seg, tam in lista:
                 poner('anim', (J('Rock Band 3'), quien), '%s  ·  %.0f s' % (nombre, seg), 'loop:%d:%d:%d' % (rol, k, k),
                       'ANIMACIÓN de %s, de Rock Band 3: viaja adentro de la canción. No cambia la cámara.' % quien.lower())
@@ -818,7 +837,7 @@ class Editor(QtWidgets.QDialog):
         poner('anim', ('Animaciones personalizadas',), 'Importar un mocap (.bvh)…', 'mocap', 'Convierte una captura de movimiento (de un video o de un traje) en animación de músico. Doble clic para elegir el archivo.')
         for k, (nombre, seg) in mocap.lista().items():
             for rol, quien in nombres_rol.items():
-                poner('anim', ('Animaciones personalizadas', quien), '%s  ·  %.1f s' % (nombre, seg), 'loop:%d:%d:%d' % (rol, k, k), 'Arrastra la animación a la línea de tiempo para usarla en la canción.')
+                poner('anim', ('Animaciones personalizadas', quien), '%s  ·  %.1f s' % (nombre, seg), 'loop:%d:%d:%d' % (rol, k, k), 'Arrastra la animación a la línea de tiempo para usarla en la canción.' + (elige if rol == self.ROL_G else ''))
         for n, m in enumerate(rb3_pak.momentos()):
             if m.get('falta'): continue                                     # de un juego que el usuario no tiene
             cams = len(rb3_pak.notas_de_clase(m['clase'])); seg = (m['fin'] - m['ini']) / 60.0; q = self.quienes(m)
@@ -894,7 +913,7 @@ class Editor(QtWidgets.QDialog):
 
     def _ruta_rec(self):
         import os
-        d = pathlib.Path(os.environ.get('LOCALAPPDATA', str(pathlib.Path.home()))) / 'GHWoR UE Animation Studio' / 'recuperacion'; d.mkdir(parents=True, exist_ok=True)
+        d = carpeta_propia.DATOS / 'recuperacion'; d.mkdir(parents=True, exist_ok=True)
         return d / ('%s%s.pkl' % (self.sid, '_oficial' if self.plan.get('oficial') else ''))
 
     def _autoguardar(self):
@@ -926,7 +945,7 @@ class Editor(QtWidgets.QDialog):
 
     def _dir_proyecto(self):
         import os
-        base = pathlib.Path(os.environ.get('USERPROFILE', str(pathlib.Path.home()))) / 'Documents' / 'GHWoR UE Animation Studio proyectos'; base.mkdir(parents=True, exist_ok=True)
+        base = carpeta_propia.DATOS / 'proyectos'; base.mkdir(parents=True, exist_ok=True)
         return base
 
     def guardar_proyecto(self):
@@ -971,18 +990,18 @@ class Editor(QtWidgets.QDialog):
     def nombre_cam(self, n): return nombre_toma(n)
 
     def crear_vista3d(self):
-        """La vista 3D se crea la primera vez que se usa; si la placa de video no puede, se queda en el esquema."""
+        """La vista 3D se crea la primera vez que se usa; si la placa de video no puede, queda escrito el motivo."""
         if self.vista3d is not None: return self.vista3d.ok
         try:
             import vista3d
             self.vista3d = vista3d.Vista3D(self.escena); self.vista3d.etiqueta = QtWidgets.QLabel(self.vista3d); self.vista3d.etiqueta.setStyleSheet('color:#9aa0b4;background:transparent;padding:4px'); self.vista3d.etiqueta.move(8, 4); self.vista3d.al_cambiar_modo = lambda m: self.cvista.setCurrentIndex(0 if m == 'juego' else 1)
             self.vista3d.modelos = {l: c.currentData() for l, c in self.cmod_pers.items() if c.currentData()}; self.vista3d.texturas = self.ctex.isChecked(); self.vista3d.luces_on = self.cluz.isChecked(); self.pila.addWidget(self.vista3d); self.vista3d.poner_zona(self.cesc.currentData())
         except Exception as ex:
-            self.vista3d = None; QtWidgets.QMessageBox.information(self, 'Editor', 'No se pudo iniciar la vista 3D: %s' % ex); return False
+            self.vista3d = None; self.sin_3d.setText('No se pudo iniciar la vista 3D: %s' % ex); QtWidgets.QMessageBox.information(self, 'Editor', self.sin_3d.text()); return False
         return True
 
     def cambiar_vista(self, i):
-        if not self.crear_vista3d(): self.pila.setCurrentWidget(self.escena); return          # solo si la placa de video no puede: queda el esquema como ultimo recurso
+        if not self.crear_vista3d(): self.pila.setCurrentWidget(self.sin_3d); return
         self.vista3d.modo = 'juego' if i == 0 else 'libre'; self.pila.setCurrentWidget(self.vista3d); self.vista3d.update()
 
     def cambiar_modelo(self, letra):
@@ -998,7 +1017,7 @@ class Editor(QtWidgets.QDialog):
         zona = self.cesc.itemData(i)
         if not zona: return
         import camara_real as CR_, escenario as ES_
-        CR_.usar_zona(zona); self.escena.cur = None
+        CR_.usar_zona(zona)
         import core as core_
         p = self._padre; raiz = (getattr(p, 'aj', {}).get('root') if p is not None else None) or juego.raiz()
         if raiz: ES_.fijar_raiz(raiz)
@@ -1007,7 +1026,6 @@ class Editor(QtWidgets.QDialog):
             try: import app as _a; _a.guardar_ajustes(p.aj)
             except Exception: pass
         if self.vista3d is not None: self.vista3d.poner_zona(zona)
-        self.escena.update()
     def momento(self, idx):
         cat = rb3_pak.momentos(); return cat[idx] if 0 <= idx < len(cat) else None
     MOM_CAM_TXT = {rb3_pak.nota_de_ranura(i): 'cámara %d del momento' % (i + 1) for i in range(10)}
@@ -1057,14 +1075,13 @@ class Editor(QtWidgets.QDialog):
         if self._firma_quieto != (self.linea.play, id(self.vista3d), self.pila.currentIndex()): self._firma_quieto = (self.linea.play, id(self.vista3d), self.pila.currentIndex()); self._tocado = ahora
         self.avanzar()
         p = int(self.linea.play); self.reloj.setText('%02d:%06.3f / %02d:%02d' % (p // 60000, p / 1000.0 % 60, self.dur // 60000, self.dur // 1000 % 60))
-        self.escena.update()
         if getattr(self, 'pvideo', None): self.pvideo.actualizar()
         v3 = self.vista3d
         if v3 is not None and self.pila.currentWidget() is v3:
             v3.update()
             if v3.etiqueta.text() != v3.info: v3.etiqueta.setText(v3.info); v3.etiqueta.adjustSize()
-            if v3.error and not getattr(v3, 'avisado', False):
-                v3.avisado = True; QtWidgets.QMessageBox.information(self, 'Editor', 'La vista 3D no pudo dibujar el escenario:\n%s\n\nSe vuelve al esquema.' % v3.error[:300]); self.pila.setCurrentWidget(self.escena)
+            if v3.error and not getattr(v3, 'avisado', False):          # queda escrito tambien en vista3d.log
+                v3.avisado = True; QtWidgets.QMessageBox.information(self, 'Editor', 'La vista 3D no pudo dibujar el escenario:\n%s' % v3.error[:300]); self.sin_3d.setText('La vista 3D no pudo dibujar el escenario:\n%s' % v3.error[:300]); self.pila.setCurrentWidget(self.sin_3d)
     def ir(self, ms): self.linea.play = max(0, min(self.dur, ms)); self.cabezal(); self.linea.update()
     def retraso(self): return int(getattr(self, 'sret', None).value()) if getattr(self, 'sret', None) is not None else RETRASO_JUEGO
 
@@ -1161,7 +1178,13 @@ class Editor(QtWidgets.QDialog):
         aj = _a.cargar_ajustes(); aj['bh2_demo'] = EVD.RAIZ; _a.guardar_ajustes(aj)
         QtWidgets.QMessageBox.information(self, 'Escenas de video', 'Listo: ya podés usar las escenas de video.')
 
-    def agregar(self, d, t):
+    def rol_de_loop(self, rol, fila=None):
+        """Los loops de guitarrista y bajista van a la fila donde se sueltan o, con doble clic, a la del bloque elegido."""
+        if rol not in (self.ROL_G, self.ROL_B): return rol
+        if fila is None and self.linea.multi: fila = self.linea.multi[0][0]
+        return {'lg': self.ROL_G, 'lb': self.ROL_B}.get(fila, rol)
+
+    def agregar(self, d, t, fila=None):
         if d[0] == 'escdemo': return self.buscar_demo()
         if d[0] == 'mocap': return self.importar_mocap()
         if d[0] in ('esc', 'escimg'):
@@ -1182,7 +1205,7 @@ class Editor(QtWidgets.QDialog):
             self.plan.setdefault('cam_propias', []).append(cp)
         elif d[0] == 'mom':
             m = self.momento(int(d[1])); self.plan['momentos'].append([t, int(round((m['fin'] - m['ini']) * 1000 / 60.0)), int(d[1])])
-        else: self.plan['loops'].append([t, int(d[1]), int(d[2]), int(d[3])])
+        else: self.plan['loops'].append([t, self.rol_de_loop(int(d[1]), fila), int(d[2]), int(d[3])])
         self.ordenar(); self.linea.update()
 
     def cargar_datos(self):

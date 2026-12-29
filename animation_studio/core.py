@@ -1,4 +1,5 @@
 """Nucleo de GHWoR UE Animation Studio: esqueleto, lectura/escritura de .ska, evaluacion de poses y biblioteca."""
+import carpeta_propia
 import math, os, pathlib, pickle, struct, sys
 
 import numpy as np
@@ -256,7 +257,7 @@ class Library:
         """Se ve como la exporta el Studio a WoR (ik_wt.a_wor: World Tour convertida y arreglada; Band Hero / GH5 con los objetivos de las
         manos en otro sistema, arreglados); cacheada en disco porque tarda."""
         if not d or key in self.CANCION or self.es_importada(key): return d
-        car = pathlib.Path(os.environ.get('LOCALAPPDATA', str(pathlib.Path.home()))) / 'GHWoR UE Animation Studio' / 'cache_wt'
+        car = carpeta_propia.DATOS / 'cache_wt'
         de_wor = self.es_de_wor(key)
         p = car / ('%08x_v%d.ska' % (key & 0xffffffff, self.VERSION_WT))
         try:

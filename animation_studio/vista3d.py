@@ -20,13 +20,11 @@ ESCALA_VC = float(os.environ.get('STUDIO_ESCALA_VC', '1.0'))
 PUBLICO = os.environ.get('STUDIO_PUBLICO', '1') == '1'
 FISICAS = os.environ.get('STUDIO_FISICAS', '1') == '1'          # pelo y ropa con el .clt del juego
 BANO_COLOR = float(os.environ.get('STUDIO_BANO', '0.45'))          # cuanto tine el color del show al escenario y a la banda
-NIEBLA = float(os.environ.get('STUDIO_NIEBLA', '0.8'))
+NIEBLA = float(os.environ.get('STUDIO_NIEBLA', '0'))          # los shaders del juego no tienen niebla
 LUZ_HORNEADA = os.environ.get('STUDIO_HORNEADA', '1') == '1'
 OCULTAR_SIN_MATERIAL = os.environ.get('STUDIO_TARJETAS', '0') == '0'
 HORNEADA = float(os.environ.get('STUDIO_HORNEADA_K', '1.0'))          # luz horneada del escenario (color de vertice)
 DINAMICA = float(os.environ.get('STUDIO_DINAMICA', '1.0'))          # cuanto suman las luces de la cancion sobre el escenario
-AMB_MUSICOS = float(os.environ.get('STUDIO_AMB_MUSICOS', '1.6'))
-AMBIENTE_MIN = float(os.environ.get('STUDIO_AMBIENTE', '0.3'))          # piso de luz ambiente (escenario y banda) aunque no haya focos
 HAZ = float(os.environ.get('STUDIO_HAZ', '0'))          # luz horneada del escenario: el color de vertice tal cual
 import escenario as ES
 
@@ -146,12 +144,12 @@ class Vista3D(QtOpenGLWidgets.QOpenGLWidget):
         for t in self.tex_gl.values(): t.destroy()
         self.tex_gl = {}
         r = ES.cargar_completo(zona); P, F, MK, UV, M = r['P'], r['F'], r['MK'], r['UV'], r['M']
-        self.luz_juego = SJ.LUZ_NEUTRA
+        self.luz_juego = SJ.LUZ_NEUTRA; import luces_sala; self.mapa_luz = luces_sala.fotos_zona(zona).get('mapa_luz', (0.0, 3.0))
         try: SJ.sombras_de_relleno(r); self.luz_juego = r.get('luz_juego', SJ.LUZ_NEUTRA)                                    # mapas de sombra blancos de relleno: al nivel de los de verdad de la sala
         except Exception: pass
         vis = ~np.isin(MK, list(r.get('ocultas', ())))                  # pantallas de video sin su textura dinamica
         if OCULTAR_SIN_MATERIAL: vis &= MK != 0                        # tarjetas del publico (vertices de 16 bytes, sin material ni uv): en el juego ahi va la gente
-        F, MK, M = F[vis], MK[vis], M[vis]; n = len(F)
+        LG = r['LG'][vis]; F, MK, M = F[vis], MK[vis], M[vis]; n = len(F); self.grupos_luz = r['grupos']
         if self.texturas:
             td = np.array([r['difusa'].get(int(m), 0) for m in MK], dtype=np.uint64)
         else:
@@ -167,7 +165,7 @@ class Vista3D(QtOpenGLWidgets.QOpenGLWidget):
                     mj = np.array([int(m) if int(m) in self.mat_juego else 0 for m in MK], dtype=np.uint64)
             except Exception as ex:
                 import traceback; self.error_shaders_juego = traceback.format_exc()
-        orden = np.lexsort((td, mj)); F = F[orden]; td = td[orden]; M = M[orden]; mj = mj[orden]
+        orden = np.lexsort((td, mj, LG)); LG = LG[orden]; F = F[orden]; td = td[orden]; M = M[orden]; mj = mj[orden]
         # normales por vertice (promedio de caras adyacentes) para sombreado suave
         A = P[F[:, 1]] - P[F[:, 0]]; B = P[F[:, 2]] - P[F[:, 0]]; Ntri = np.cross(A, B)
         N = np.zeros((len(P), 3), np.float32)
@@ -195,14 +193,14 @@ class Vista3D(QtOpenGLWidgets.QOpenGLWidget):
                 if len(Fp):
                     Ap = Pp[Fp[:, 1]] - Pp[Fp[:, 0]]; Bp = Pp[Fp[:, 2]] - Pp[Fp[:, 0]]; Nt = np.cross(Ap, Bp); Nt /= (np.linalg.norm(Nt, axis=1, keepdims=True) + 1e-9)
                     dp = np.concatenate([Pp[Fp].reshape(-1, 3), np.repeat(Nt, 3, axis=0), Cp[Fp].reshape(-1, 3) * 0.8, np.zeros((len(Fp) * 3, 2), np.float32), np.zeros((len(Fp) * 3, 12), np.float32), np.ones((len(Fp) * 3, 4), np.float32)], 1).astype(np.float32)
-                    self.n_escenario = len(datos); datos = np.concatenate([datos, dp]); td = np.concatenate([td, np.zeros(len(Fp), td.dtype)]); mj = np.concatenate([mj, np.zeros(len(Fp), mj.dtype)]); n = len(td)
+                    self.n_escenario = len(datos); datos = np.concatenate([datos, dp]); td = np.concatenate([td, np.zeros(len(Fp), td.dtype)]); LG = np.concatenate([LG, np.full(len(Fp), -2)]); mj = np.concatenate([mj, np.zeros(len(Fp), mj.dtype)]); n = len(td)
             except Exception as ex: self.error_publico = repr(ex)
         self.lotes = []; ini = 0
         while ini < n:
             fin = ini
-            while fin < n and td[fin] == td[ini] and mj[fin] == mj[ini] and (fin == ini or fin * 3 != self.n_escenario): fin += 1
+            while fin < n and td[fin] == td[ini] and mj[fin] == mj[ini] and LG[fin] == LG[ini] and (fin == ini or fin * 3 != self.n_escenario): fin += 1
             kd = int(td[ini]); km = int(mj[ini])
-            self.lotes.append((ini * 3, (fin - ini) * 3, kd, km))
+            self.lotes.append((ini * 3, (fin - ini) * 3, kd, km, int(LG[ini])))
             for kd in (kd,) + (tuple(self.mat_juego[km][1]) if km else ()):
               if kd and kd not in self.tex_gl and kd in r['tex']:
                 a = np.ascontiguousarray(r['tex'][kd]); img = QtGui.QImage(a.data, a.shape[1], a.shape[0], a.shape[1] * 4, QtGui.QImage.Format_RGBA8888).copy()
@@ -220,6 +218,12 @@ class Vista3D(QtOpenGLWidgets.QOpenGLWidget):
                     t = QtOpenGL.QOpenGLTexture(img, QtOpenGL.QOpenGLTexture.GenerateMipMaps); t.setWrapMode(QtOpenGL.QOpenGLTexture.Repeat)
                     t.setMinMagFilters(QtOpenGL.QOpenGLTexture.LinearMipMapLinear, QtOpenGL.QOpenGLTexture.Linear); self.tex_gl[k] = t
         self.show_luz = ML.Show(zona)
+        if getattr(self, 'motor', None) is not None and self.motor.ok:
+            try:
+                import imagen_sala as IS
+                ruta, sat = IS.ajustes(zona); self.motor.poner_imagen(IS.tabla(ruta, zona) if ruta else None, sat)
+            except Exception:
+                import traceback; self.error_imagen = traceback.format_exc(); self.motor.poner_imagen(None, 1.0)
         self._cargar_focos(zona)
         if self.geo is None: self.geo = {}
         self.geo['vbo'].bind(); self.geo['vbo'].allocate(datos.tobytes(), datos.nbytes); self.geo['vbo'].release(); self.geo['n'] = n * 3; self.zona = zona
@@ -249,7 +253,27 @@ class Vista3D(QtOpenGLWidgets.QOpenGLWidget):
             self.motor = ML.RecursosGL(self)
             if not self.motor.ok: self.error_motor = self.motor.error
         except Exception as ex:
-            self.ok = False; self.error = repr(ex)
+            self.ok = False; self.error = '%s\n%s' % (ex, self.placa())
+        self.anotar()
+
+    def placa(self):
+        """Placa de video y version de OpenGL, para el registro."""
+        try:
+            f = QtGui.QOpenGLContext.currentContext().functions(); return ' | '.join(str(f.glGetString(x)) for x in (0x1F00, 0x1F01, 0x1F02))
+        except Exception as ex: return 'sin contexto OpenGL (%s)' % ex
+
+    def anotar(self):
+        """Escribe en vista3d.log cada error nuevo de la vista (al lado de personajes.log)."""
+        ya = self.__dict__.setdefault('_anotados', set())
+        nuevos = [(k, str(v)) for k, v in list(vars(self).items()) if k.startswith('error') and v and (k, str(v)) not in ya]
+        if not nuevos: return
+        import datetime, juego
+        ya.update(nuevos)
+        try:
+            with (juego.AJUSTES.parent / 'vista3d.log').open('a', encoding='utf8') as f:
+                f.write('%s sala %s | %s\n' % (datetime.datetime.now().isoformat(timespec='seconds'), self.zona_pend or self.zona, self.__dict__.setdefault('_placa', self.placa())))
+                for k, v in nuevos: f.write('  %s: %s\n' % (k, v))
+        except OSError: pass
 
     def _cargar_focos(self, zona):
         """Un cono translucido por foco del escenario (apice en el foco, abre hacia donde apunta)."""
@@ -694,12 +718,15 @@ class Vista3D(QtOpenGLWidgets.QOpenGLWidget):
             Cam = -V[:3, :3].T @ V[:3, 3]; pr.setUniformValue(self._loc('camPos'), QtGui.QVector3D(*[float(x) for x in Cam]))
             pr.setUniformValue(self._loc('nieblaColor'), QtGui.QVector3D(0.05, 0.05, 0.09)); pr.setUniformValue(self._loc('nieblaRango'), QtGui.QVector2D(18.0, 170.0))
             pr.setUniformValue(self._loc('nieblaMax'), NIEBLA if self.luces_on else 0.0)
-            L = cuadro['luces']; nL = len(L)
-            if nL:
-                gl.glUniform4fv(self._loc('Lpos[0]'), nL, np.array([x[0] for x in L], np.float32).ravel()); gl.glUniform4fv(self._loc('Ldir[0]'), nL, np.array([x[1] for x in L], np.float32).ravel())
-                gl.glUniform3fv(self._loc('Lcol[0]'), nL, np.array([x[2] for x in L], np.float32).ravel()); gl.glUniform4fv(self._loc('Lpar[0]'), nL, np.array([x[3] for x in L], np.float32).ravel())
-            pr.setUniformValue1i(self._loc('nL'), nL)
-            amb_c = (np.mean([x[2] for x in L], axis=0) * 0.05 if nL else np.zeros(3)) + AMBIENTE_MIN          # luz ambiente de la sala: los GH nunca quedan a oscuras
+            L = cuadro['luces']
+
+            def poner_luces(L_):
+                n_ = min(len(L_), ML.MAX_LUCES); L_ = L_[:n_]
+                if n_:
+                    for k_, (u_, f_) in enumerate((('Lpos[0]', gl.glUniform4fv), ('Ldir[0]', gl.glUniform4fv), ('Lcol[0]', gl.glUniform3fv), ('Lpar[0]', gl.glUniform4fv))): f_(self._loc(u_), n_, np.array([x[k_] for x in L_], np.float32).ravel())
+                pr.setUniformValue1i(self._loc('nL'), n_)
+                if cuadro['principal'] >= 0: pr.setUniformValue1i(self._loc('sombraLuz'), next((i_ for i_, x in enumerate(L_) if x is L[cuadro['principal']]), -1) if SVP is not None else -1)
+            poner_luces(L); amb_c = np.zeros(3)
             if not self.luces_on: amb_c = np.full(3, 0.55)
             pr.setUniformValue(self._loc('ambiente'), QtGui.QVector3D(*[float(x) for x in amb_c]))
             pr.setUniformValue(self._loc('horneada'), (0.0 if cuadro['apagon'] else HORNEADA) if self.luces_on else 0.0); pr.setUniformValue(self._loc('dinamica'), DINAMICA)
@@ -725,14 +752,21 @@ class Vista3D(QtOpenGLWidgets.QOpenGLWidget):
                 # shaders del juego: texturas en las unidades 5-12, constantes de luz neutras (la luz la pone el Studio), camara en c240-c243
                 luj = self._loc('usaJuego'); lid = self._loc('matId'); lmt = self._loc('Mt[0]')
                 for k_ in range(8): pr.setUniformValue1i(self._loc('T%d' % k_), 5 + k_)
-                Gk = np.zeros((18, 4), np.float32); Gk[SJ.GLOBALES.index(200)] = getattr(self, 'luz_juego', SJ.LUZ_NEUTRA)      # el mapa de luz neutro del juego es gris 0.5: la luz de la sala vale ~2
+                Gk = np.zeros((18, 4), np.float32); Gk[SJ.GLOBALES.index(200), :3] = amb_c if self.luces_on else getattr(self, 'luz_juego', SJ.LUZ_NEUTRA)      # el mapa de luz neutro del juego es gris 0.5: la luz de la sala vale ~2
+                Gk[SJ.GLOBALES.index(117), :2] = self.mapa_luz          # segunda pasada de la luz horneada (materiales DualLightmap)
                 try: Gk[13:17] = np.linalg.inv(V).T
                 except Exception: pass
-                gl.glUniform4fv(self._loc('Gk[0]'), 18, Gk.ravel())
+                gl.glUniform4fv(self._loc('Gk[0]'), 18, Gk.ravel());
                 # opacos (escriben profundidad), despues transparentes (mezcla, sin escribir profundidad)
+                de_grupo = {}; lg_puesto = None
                 for pasada in (0, 1):
                     gl.glDepthMask(pasada == 0)
-                    for primero, cuenta, kd, km in self.lotes:
+                    for primero, cuenta, kd, km, lg in self.lotes:
+                        if lg != lg_puesto and self.luces_on and 'de_grupo' in cuadro:          # cada malla con las luces de su grupo, como el juego
+                            lg_puesto = lg
+                            if lg not in de_grupo: de_grupo[lg] = cuadro['de_grupo'](('crowd',) if lg == -2 else self.grupos_luz[lg] if lg >= 0 else ())
+                            Lg, amb_c = de_grupo[lg]; poner_luces(Lg); Gk[SJ.GLOBALES.index(200), :3] = amb_c; gl.glUniform4fv(self._loc('Gk[0]'), 18, Gk.ravel())
+                            pr.setUniformValue(self._loc('ambiente'), QtGui.QVector3D(*[float(x) for x in amb_c]))
                         con_tex = bool(kd and kd in self.tex_gl) or bool(km)
                         if pasada == 1 and not con_tex: continue
                         if km:
@@ -761,19 +795,21 @@ class Vista3D(QtOpenGLWidgets.QOpenGLWidget):
                 taller_modelos.draw(self, MVP)
             pr.setUniformValue(self._loc('nieblaMax'), 0.0); pr.setUniformValue1i(self._loc('tinte'), 1); pr.setUniformValue1i(self._loc('clase'), 1 if self.luces_on else 2)
             pr.setUniformValue(self._loc('luzColor'), QtGui.QVector3D(1.0, 0.97, 0.94)); pr.setUniformValue(self._loc('luzAmbiente'), 1.0)
-            if self.luces_on: pr.setUniformValue(self._loc('ambiente'), QtGui.QVector3D(*[float(x) * AMB_MUSICOS + 0.02 for x in amb_c]))
+            pr.setUniformValue1i(self._loc('sombraLuz'), -1)                    # la sombra es de la luz de la sala, no de las de la banda
             import utileria
             piel, huesos = self._loc('piel'), self._loc('huesos[0]')
             for rol, letra, d in mus:
                 g, ch, clave = d['g'], d['ch'], d['clave']
                 pr.bind(); g['vao'].bind(); pr.setUniformValue1i(piel, 1)
+                if self.luces_on:                                  # cada musico con las luces de su grupo
+                    poner_luces([x for x in cuadro.get('banda', {}).get(letra, []) if not ML.es_dir(x)]); pr.setUniformValue(self._loc('ambiente'), QtGui.QVector3D(*[float(x) for x in cuadro.get('amb_banda', {}).get(letra, np.zeros(3))]))
                 info_j = getattr(self, 'info_juego', {}) if (self.texturas and os.environ.get('STUDIO_PIEL_JUEGO', '1') == '1') else {}
                 if info_j:                                         # piel del juego: la direccion de la luz solo arma la rampa; el color de la luz lo pone el Studio
                     try:                                           # luces de la sala para este musico, como las arma el juego (shaders_juego.luces_personaje)
                         Vi = np.linalg.inv(V); tr_ = d['paleta'].reshape(-1, 3, 4)[:, :, 3]; tr_ = tr_[np.abs(tr_).sum(1) > 1e-6]
                         pos_ = np.median(tr_, axis=0) if len(tr_) else Cam
-                        amb_p = np.asarray(amb_c, np.float32) * AMB_MUSICOS if self.luces_on else np.full(3, 0.55, np.float32)
-                        Gp = SJ.luces_personaje(L if self.luces_on else [], pos_, amb_p, Vi.T)
+                        amb_p = np.asarray(cuadro.get('amb_banda', {}).get(letra, np.zeros(3)), np.float32) if self.luces_on else np.full(3, 0.55, np.float32)
+                        Gp = SJ.luces_personaje([x for x in cuadro.get('banda', {}).get(letra, []) if ML.es_dir(x)] if self.luces_on else [], pos_, amb_p, Vi.T)
                     except Exception:
                         Gp = np.zeros((18, 4), np.float32); Gp[9] = 1.0
                     gl.glUniform4fv(self._loc('Gk[0]'), 18, Gp.ravel())
@@ -819,6 +855,7 @@ class Vista3D(QtOpenGLWidgets.QOpenGLWidget):
             self.ult_ms = (time.time() - t0) * 1000.0
         except Exception as ex:
             import traceback; self.error = repr(ex); self.error_pila = traceback.format_exc()
+        self.anotar()
 
     def _dibujar_haces(self, L, MVP):
         """Cono translucido por cada foco estrecho encendido, con su color (como los volumenes de luz del juego)."""

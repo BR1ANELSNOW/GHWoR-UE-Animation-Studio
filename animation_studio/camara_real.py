@@ -8,7 +8,6 @@ Las tomas atadas a un musico dan la posicion respecto de el. Las que 'mueve una 
 import math, pathlib, pickle
 
 import numpy as np
-from PySide6 import QtCore, QtGui
 
 import core
 
@@ -42,15 +41,16 @@ def tabla_notas():
 
 
 def datos_de(zona):
-    """Camaras y marcas de los musicos de un escenario, leidas de su paquete (el primero instalado que las traiga)."""
+    """Camaras y marcas de los musicos de un escenario, leidas de su paquete (si esta instalado mas de una vez, el que mas tomas trae)."""
     z = zona.lower()
     if z not in _ZONAS:
         import escenario, mk_camaras_juego as MK
         _ZONAS[z] = {}
         for p in escenario.paks_zona(z):
-            try: r = MK.datos_zona(z, tabla_notas(), p.parent)
+            try: r = MK.datos_zona(z, tabla_notas(), p.parent, p.parent != escenario.ZONAS, _nombre_de_mod(p).endswith((' - GH5', ' - BH')) if p.parent != escenario.ZONAS else False)
             except Exception: continue
-            if r['notas'] and len(r['actores']) == 4: _ZONAS[z] = r; break
+            if len(r['actores']) == 4 and len(r['notas']) > len(_ZONAS[z].get('notas', ())): _ZONAS[z] = r
+            if len(_ZONAS[z].get('notas', ())) > 40: break          # la tabla completa
     return _ZONAS[z]
 
 
@@ -199,23 +199,6 @@ def camara_de_clip(c, cuadro, pos_actor, giro=None):
     return C, R, fov
 
 
-class Vista:
-    """Proyeccion en perspectiva dentro de un cuadro 16:9 del widget."""
-    def __init__(self, cam, rect):
-        self.C, R, fov = cam; self.f = R[:, 2]; self.u = R[:, 1]; self.r = np.cross(self.f, self.u)
-        self.rect = rect; self.k = (rect.width() / 2.0) / math.tan(math.radians(max(4.0, min(140.0, fov))) / 2.0)
-
-    def proyectar(self, P):
-        v = np.atleast_2d(P) - self.C; z = v @ self.f; zz = np.where(z > 0.05, z, np.nan)
-        return self.rect.center().x() + (v @ self.r) / zz * self.k, self.rect.center().y() - (v @ self.u) / zz * self.k, z
-
-    def linea(self, p, a, b, n=10):
-        """Segmento 3D con recorte contra el plano cercano (se parte en tramos)."""
-        t = np.linspace(0, 1, n + 1)[:, None]; P = np.array(a, dtype=float) * (1 - t) + np.array(b, dtype=float) * t; X, Y, Z = self.proyectar(P)
-        for i in range(n):
-            if Z[i] > 0.05 and Z[i + 1] > 0.05: p.drawLine(QtCore.QPointF(X[i], Y[i]), QtCore.QPointF(X[i + 1], Y[i + 1]))
-
-
 def giro_de(letra):
     """Giro del musico en la sala activa (Mansion Studio y Punk Stage los tienen rotados); None si mira al publico."""
     q = datos().get('giros', {}).get(letra)
@@ -229,34 +212,3 @@ def a_mundo(V, base_xy, pos_actor, giro=None):
     if giro is not None: W = W @ giro.T
     return W + np.array(pos_actor, dtype=float)
 
-
-def lienzo(vista, P_centro):
-    """Buffer del cuadro para una figura: si esta muy cerca se dibuja a menor resolucion (puntos de hasta 7 px) y se estira, asi no quedan huecos."""
-    z = float(max(0.3, (np.array(P_centro, dtype=float) - vista.C) @ vista.f)); sz = vista.k * 0.03 / z
-    esc = max(1.0, sz / 6.0); w = max(8, int(vista.rect.width() / esc)); h = max(8, int(vista.rect.height() / esc))
-    return np.zeros((h, w), dtype=np.uint32), esc, int(min(7, max(2, math.ceil(sz / esc) + 1)))
-
-
-def salpicar(buf, esc, sz, vista, P, col):
-    """Puntos 3D de color en el buffer (ARGB), del mas lejano al mas cercano."""
-    h, w = buf.shape; X, Y, Z = vista.proyectar(P)
-    ok = np.isfinite(X) & (Z > 0.1); X = (X[ok] - vista.rect.left()) / esc; Y = (Y[ok] - vista.rect.top()) / esc; Z = Z[ok]; col = np.clip(col[ok], 0, 255).astype(np.uint32)
-    if not len(Z): return
-    lim = 1e6; X = np.clip(X, -lim, lim); Y = np.clip(Y, -lim, lim)
-    orden = np.argsort(-Z); px = X[orden].astype(np.int32) - sz // 2; py = Y[orden].astype(np.int32) - sz // 2; c = col[orden]
-    v = np.uint32(0xFF000000) | (c[:, 0] << 16) | (c[:, 1] << 8) | c[:, 2]
-    for dy in range(sz):
-        for dx in range(sz):
-            ix = px + dx; iy = py + dy; m = (ix >= 0) & (ix < w) & (iy >= 0) & (iy < h); buf[iy[m], ix[m]] = v[m]
-
-
-def imagen(buf):
-    h, w = buf.shape
-    return QtGui.QImage(buf.data, w, h, w * 4, QtGui.QImage.Format_ARGB32).copy()
-
-
-def colores(mq, Nn, col_malla, tinte, vista):
-    nn = Nn / (np.linalg.norm(Nn, axis=1, keepdims=True) + 1e-9)
-    Ln = np.stack([-nn[:, 1], nn[:, 2], -nn[:, 0]], 1); L = -vista.f * 0.6 + np.array([0.2, 0.75, 0.0]); L /= np.linalg.norm(L)
-    luz = 0.36 + 0.64 * np.clip(Ln @ L, 0, 1)
-    return col_malla[mq.mesh] * luz[:, None] * 0.85 + np.array(tinte) * 0.15

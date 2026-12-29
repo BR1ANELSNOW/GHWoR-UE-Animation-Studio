@@ -74,23 +74,81 @@ def toma(st):
     return nombre, tipo, t
 
 
-def datos_zona(ZONA, tabla, carpeta=None):
-    """{'escenario', 'actores', 'giros', 'notas'} de una zona (lo que guarda data/camaras_<zona>.pkl). tabla = notas de camara del juego."""
-    S = secciones_zona(ZONA, carpeta); z = ZONA.lower(); notas = {}
+# Que toma da el juego cuando la sala no tiene la pedida. En las salas de WoR: la primera del grupo, o el grupo default_<grupo>. En las importadas de
+# otros Guitar Hero, Ultimate Edition busca la toma propia mas parecida (tablas de su imported_camera_request).
+GRUPO_CERCANO = {'cameras_g_across_stage': ('cameras_guitarist', 'guitarist_stage'), 'cameras_s_across_stage': ('cameras_singer', 'singer_stage'),
+                 'cameras_verts_front': ('cameras', 'longshot'), 'cameras_no_flyby': ('cameras', 'longshot'), 'cameras_verts_rear': ('cameras', 'generic_stage_shot')}
+NOMBRE_CERCANO = {K('guitar_face_pan'): ('cameras_guitarist', 'guitarist_closeup'), K('solo_vocal'): ('cameras_singer', 'singer_closeup'),
+                  K('solo_bass'): ('cameras_bassist', 'bassist_closeup'), K('bassist_stage'): ('cameras_bassist', 'bassist_closeup')}
+TIPO_CERCANO = {K(a): K(b) for a, b in (('guitarist_vert', 'guitarist_stage'), ('singer_vert', 'singer_stage'), ('bassist_vert', 'bassist_stage'), ('drummer_vert', 'drummer_stage'),
+                ('drummer_motion', 'drummer_stage'), ('d_across_stage_s', 'drummer_stage'), ('d_across_stage_g', 'drummer_stage'), ('guitarist_stage', 'guitarist_closeup'),
+                ('singer_stage', 'singer_closeup'), ('bassist_stage', 'bassist_closeup'), ('drummer_stage', 'drummer_closeup'))}
+MOCAP = {K('%s_mocap0%d' % (m, n)): m for m in ('guitarist', 'singer', 'bassist', 'drummer') for n in (1, 2)}
+_GENERICAS = None
+
+
+def genericas():
+    """{checksum de default_cameras...: tomas} del qb del juego: las de los grupos que una sala no trae."""
+    global _GENERICAS
+    if _GENERICAS is None:
+        import juego
+        d = juego.datos() / 'pak'; doc = next(q for fn, q in files(str(d / 'qb.pak.xen'), str(d / 'qb.pab.xen')) if fn == 0xce6492e4)
+        _GENERICAS = {U(x[1]): [toma(y) for y in x[3][2]] for x in qbfile.read(doc)[1] if isinstance(x[3], tuple) and x[3] and x[3][0] == 'array' and x[3][2]
+                      and isinstance(x[3][2][0], tuple) and x[3][2][0][0] == 'struct'}
+    return _GENERICAS
+
+
+def pedir(grupo_de, prefijo, tipo, nombre, importada, propias):
+    """(tomas, grupo) que muestra el juego para un pedido de camara. grupo_de(prefijo) -> [(nombre, tipo, toma)] de la sala o None.
+    importada: sala de otro Guitar Hero; propias: ese juego usa ahi las camaras del loop de cada musico (GH5 y Band Hero)."""
+    pre = prefijo.lower()
+    if nombre == K('solo_vocal'): pre, tipo, nombre = 'cameras_singer', K('singer_closeup'), None          # cantante sin guitarra
+    if not importada:
+        g = grupo_de(pre) or genericas().get(K('default_' + pre)) or []
+        t = [x for x in g if (nombre is not None and x[0] == nombre) or (tipo is not None and x[1] == tipo)] or g[:1]
+        return [x[2] for x in t if x[2]], pre
+    if pre == 'cameras_moments':
+        g = [x for x in grupo_de(pre) or [] if x[0] == nombre] or [x for x in genericas().get(K('default_' + pre), []) if x[0] == nombre]
+        return [x[2] for x in g if x[2]], pre
+    if nombre in MOCAP and not propias:                                                      # al azar entre su primer plano y su toma de escenario
+        m = MOCAP[nombre]; out = []
+        for q in ('closeup', 'stage'): out += pedir(grupo_de, 'cameras_' + m, K('%s_%s' % (m, q)), None, True, True)[0]
+        return out, 'cameras_' + m
+    g = grupo_de(pre)
+    if not g:
+        pre, tipo = GRUPO_CERCANO.get(pre, ('cameras', None)); tipo = K(tipo) if tipo else None; nombre = None; g = grupo_de(pre) or []
+    if nombre is not None and not any(x[0] == nombre for x in g):
+        if any(x[1] == nombre for x in g): tipo, nombre = nombre, None
+        else:
+            pre, t_ = NOMBRE_CERCANO.get(nombre, (pre, None)); tipo = K(t_) if t_ else None; nombre = None; g = grupo_de(pre) or []
+    for _ in range(4):
+        if tipo is None or any(x[1] == tipo for x in g): break
+        x = next((x for x in g if x[0] == tipo), None)
+        if x:
+            if x[1]: tipo = x[1]
+            else: nombre, tipo = tipo, None
+            break
+        tipo = TIPO_CERCANO.get(tipo)
+    t = [x for x in g if (nombre is not None and x[0] == nombre) or (tipo is not None and x[1] == tipo) or (nombre is None and tipo is None)]
+    return [x[2] for x in t if x[2]], pre
+
+
+def datos_zona(ZONA, tabla, carpeta=None, importada=False, propias=False):
+    """{'escenario', 'actores', 'giros', 'notas'} de una zona. tabla = notas de camara del juego; importada y propias: ver pedir()."""
+    S = secciones_zona(ZONA, carpeta); z = ZONA.lower(); notas = {}; leidos = {}
+
+    def grupo_de(pre):
+        if pre not in leidos:
+            arr = S.get(K(z + '_' + pre)); leidos[pre] = [toma(x) for x in arr[2]] if arr and arr[0] == 'array' else None
+        return leidos[pre]
     for st in tabla:
         d = campos(st); p = campos(d.get(PARAMS)); n = d.get(NOTA)
         if GRUPO not in p: continue
         g = p[GRUPO]; g = g.decode('latin1') if isinstance(g, bytes) else g; g = g.strip(chr(0))
-        arr = S.get(K(z + '_' + g.lower()))
-        if not arr or arr[0] != 'array': continue
+        if g.lower() == 'cameras_debug_face': continue
         quiero_n = U(p[NAME]) if isinstance(p.get(NAME), int) else None; quiero_t = U(p[TYPE]) if isinstance(p.get(TYPE), int) else None
-        tomas = []
-        for x in arr[2]:
-            nombre, tipo, t = toma(x)
-            if t is None: continue
-            if (quiero_n is not None and nombre == quiero_n) or (quiero_t is not None and tipo == quiero_t) or (quiero_n is None and quiero_t is None):
-                t['grupo'] = g; tomas.append(t)
-        if tomas: notas[n] = tomas
+        tomas, gr = pedir(grupo_de, g, quiero_t, quiero_n, importada, propias)
+        if tomas: notas[n] = [dict(t, grupo=gr) for t in tomas]
     # las 40 y 41 quedan como las deja el mod 'World Tour - animaciones y camaras': primeros planos de guitarrista y bajista
     arr = S.get(K(z + '_cameras_closeups'))
     if arr:

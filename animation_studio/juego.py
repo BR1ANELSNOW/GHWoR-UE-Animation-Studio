@@ -4,10 +4,11 @@ El Studio no trae personajes ni escenarios: los lee de esa copia. La primera vez
 queda en los ajustes ('root'). Sirve la carpeta del juego (la que tiene data\compressed), la que lo contiene junto a otros Guitar Hero
 (ahi aparecen tambien las animaciones de esos juegos) o la de Ultimate Edition (que lo tiene en assets).
 """
+import carpeta_propia
 import json, os, pathlib, re, string, sys, time
 
 NOMBRE = 'Guitar Hero - Warriors of Rock'
-AJUSTES = pathlib.Path(os.environ.get('APPDATA', pathlib.Path.home())) / 'GHWoR UE Animation Studio' / 'ajustes.json'
+AJUSTES = carpeta_propia.DATOS / 'ajustes.json'
 SIN_JUEGO = pathlib.Path('sin_juego')          # no existe: las lecturas fallan como si faltara el archivo
 _RAIZ = None
 _DATOS = {}

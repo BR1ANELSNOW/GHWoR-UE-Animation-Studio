@@ -193,6 +193,25 @@ def ubicar_mallas(d, lo):
     except Exception: return {}
 
 
+def grupos_de_nodos(filas):
+    """{nombre: grupos de luz} de las mallas de la sala (lightgroup, lightgroup2 y lightgroup3 de cada nodo), con los mismos nombres que luces_sala.nodos_luz."""
+    import qbfile
+    from luces_sala import grupos_de
+    nombres = {key(g): g for g in ('combo', 'allgroups', 'crowd')}; NOM, GRUPO, CLS, LUZ = key('name'), key('lightgroup'), key('class'), key('levellight'); out = {}
+    for e, d in filas:
+        if e[0] not in (key('.qb'), key('.nqb')): continue
+        try: ss = qbfile.read(d)[1]
+        except Exception: continue
+        for s in ss:
+            v = s[3]
+            if not (isinstance(v, tuple) and v[0] == 'array'): continue
+            for n in v[2]:
+                if not (isinstance(n, tuple) and n[0] == 'struct'): continue
+                c = {i: x for t, i, x in n[2]}
+                if c.get(CLS) != LUZ and isinstance(c.get(GRUPO), int) and NOM in c: out[c[NOM]] = grupos_de(c, nombres)
+    return out
+
+
 def copias_en_origen(P, F, M, MK):
     """Mallas repetidas (mismo material, misma cantidad de triangulos, mismo lugar) cuyo centro cae en el origen de la sala: piezas que el juego
     acomoda por script en otro lado. Dibujadas tal cual tapan al baterista y al centro del escenario."""
@@ -295,7 +314,7 @@ def cargar_completo(zona, texturas=True):
     if clave in _CACHE: return _CACHE[clave]
     p = _pak_zona(zona)
     b = abrir_pak(p); filas = rb3_pak.filas(b); P = []; F = []; M = []; T = []; MK = []; mats = {}; base = 0
-    C = []; sn = nodos_que_no_nacen(filas); lo = nodos_level_object(filas) if os.environ.get('STUDIO_UBICAR', '1') == '1' else {}
+    LG = []; gn = grupos_de_nodos(filas); C = []; sn = nodos_que_no_nacen(filas); lo = nodos_level_object(filas) if os.environ.get('STUDIO_UBICAR', '1') == '1' else {}
     SJ = None
     if texturas and SHADERS_JUEGO:
         try:
@@ -314,16 +333,18 @@ def cargar_completo(zona, texturas=True):
         try: p_, f_, m_, t_, k_, ms, c_ = leer_scn(d, 1000 * len(P), mallas_ocultas(d, sn), lm_de if SJ else None, ex_, ubicar_mallas(d, lo))
         except Exception: continue
         if not len(p_): continue
+        gm = ubicar_mallas(d, gn); LG += [gm.get(int(x) - 1000 * len(P)) for x in m_]
         P.append(p_); F.append(f_ + base); M.append(m_); T.append(t_); MK.append(k_); C.append(c_); mats.update(ms); base += len(p_)
         if SJ:
             TCs.append(np.concatenate(ex_['TC'])); As.append(np.concatenate(ex_['A']))
             try: params.update(params_materiales(d))
             except Exception: pass
     res = dict(P=np.concatenate(P), F=np.concatenate(F), M=np.concatenate(M), UV=np.concatenate(T), MK=np.concatenate(MK), C=np.concatenate(C), mats=mats, tex={}, difusa={}, especular={}, normales={})
+    res['grupos'] = sorted({x for x in LG if x is not None}, key=str); n_ = {g: i for i, g in enumerate(res['grupos'])}; res['LG'] = np.array([n_.get(x, -1) for x in LG], np.int64)      # grupo de luz por triangulo
     try:                                                                  # copias exactas apiladas en el centro de la sala: objetos que el juego ubica por script (no van ahi)
         sobra = copias_en_origen(res['P'], res['F'], res['M'], res['MK']) if os.environ.get('STUDIO_COPIAS', '1') == '1' else set()
         if sobra:
-            q = ~np.isin(res['M'], list(sobra)); res['F'] = res['F'][q]; res['M'] = res['M'][q]; res['MK'] = res['MK'][q]
+            q = ~np.isin(res['M'], list(sobra)); res['F'] = res['F'][q]; res['M'] = res['M'][q]; res['MK'] = res['MK'][q]; res['LG'] = res['LG'][q]
     except Exception: pass
     res['juego'] = {}
     if SJ and TCs: res['TC'] = np.concatenate(TCs); res['A'] = np.concatenate(As)
@@ -391,8 +412,6 @@ def cargar_completo(zona, texturas=True):
     # (d729d3b1). Sin esa textura dinamica salen como un cuadrado gris liso en medio del escenario, asi que no se dibujan.
     # (Solo si el material no trae otra textura de color: en muchos la ranura 1 es ese blanco y el color real esta en la 0.)
     res['ocultas'] = {mk for mk, t in res['difusa'].items() if t == 0xd729d3b1 and mk in res.get('solo_video', ())}
-    # Esferas de ~30 m con la plantilla 2fbf581b y una textura negra (Egypt, Modular): no son parte del escenario del juego, se leen de mas al portar la zona.
-    res['ocultas'] |= {mk for mk, (tpl, tx) in mats.items() if tpl == 0x2fbf581b}
     # Planos de resplandor (los mismos que tapaban The Forum): vienen en el origen y el juego los pone aparte como destello; aca tapaban al baterista.
     res['ocultas'] |= {mk for mk, (tpl, tx) in mats.items() if tpl in (0x9893d156, 0x379bed00)}
     _CACHE[clave] = res; return res
@@ -445,42 +464,6 @@ def estados_luz(zona):
                 if cols: out['ambientes'][h] = tuple(float(max(0.0, min(1.0, sum(c[j] for c in cols) / len(cols)))) for j in range(3))
     except Exception: pass
     _CACHE[clave] = out; return out
-
-
-def rasterizar(P, F, M, vista, W, H, fondo=(20, 18, 30), ids=False):
-    """Imagen RGB (H, W, 3) del escenario visto desde `vista` (camara_real.Vista), con buffer de profundidad. Sombreado plano, un color por malla."""
-    X, Y, Z = vista.proyectar(P); ok = (Z[F] > 0.15).all(1); tri = F[ok]; mid = M[ok]
-    x0 = (X[tri] - vista.rect.left()).astype(np.float64); y0 = (Y[tri] - vista.rect.top()).astype(np.float64); z0 = Z[tri].astype(np.float64)
-    fin = np.isfinite(x0).all(1) & np.isfinite(y0).all(1)
-    N = np.cross(P[tri[:, 1]] - P[tri[:, 0]], P[tri[:, 2]] - P[tri[:, 0]]); N /= (np.linalg.norm(N, axis=1, keepdims=True) + 1e-9)
-    luz = 0.35 + 0.65 * np.abs(N @ np.array([0.35, 0.8, 0.3])); tint = np.random.RandomState(7).randint(110, 255, (4096, 3)); col = (tint[(mid // 7) % 4096] * luz[:, None]).astype(np.uint8)
-    area = (x0[:, 1] - x0[:, 0]) * (y0[:, 2] - y0[:, 0]) - (x0[:, 2] - x0[:, 0]) * (y0[:, 1] - y0[:, 0])
-    vis = fin & (np.abs(area) > 1e-3) & (x0.max(1) > 0) & (x0.min(1) < W) & (y0.max(1) > 0) & (y0.min(1) < H)
-    x0, y0, z0, area, col, mid = x0[vis], y0[vis], z0[vis], area[vis], col[vis], mid[vis]
-    mnx = np.clip(np.floor(x0.min(1)), 0, W - 1).astype(np.int64); mxx = np.clip(np.ceil(x0.max(1)), 0, W - 1).astype(np.int64)
-    mny = np.clip(np.floor(y0.min(1)), 0, H - 1).astype(np.int64); mxy = np.clip(np.ceil(y0.max(1)), 0, H - 1).astype(np.int64)
-    ancho = np.maximum(mxx - mnx, mxy - mny) + 1
-    zb = np.full(H * W, np.inf); cb = np.zeros((H * W, 3), np.uint8); cb[:] = fondo; ib = np.full(H * W, -1, np.int64)
-    cand_i = []; cand_z = []; cand_t = []
-    def emitir(idx_tri, gx, gy):
-        """Pixeles (gx, gy) de cada triangulo idx_tri (matrices n x k): los que caen dentro, con su profundidad."""
-        xa, xb, xc = (x0[idx_tri, j][:, None] for j in range(3)); ya, yb, yc = (y0[idx_tri, j][:, None] for j in range(3)); ar = area[idx_tri][:, None]
-        px = gx + 0.5; py = gy + 0.5
-        w0 = ((xb - px) * (yc - py) - (xc - px) * (yb - py)) / ar; w1 = ((xc - px) * (ya - py) - (xa - px) * (yc - py)) / ar; w2 = 1 - w0 - w1
-        m = (w0 >= 0) & (w1 >= 0) & (w2 >= 0) & (gx >= 0) & (gx < W) & (gy >= 0) & (gy < H)
-        zz = 1.0 / (w0 / z0[idx_tri, 0][:, None] + w1 / z0[idx_tri, 1][:, None] + w2 / z0[idx_tri, 2][:, None]); k = np.nonzero(m)
-        cand_i.append((gy[k] * W + gx[k]).astype(np.int64)); cand_z.append(zz[k]); cand_t.append(idx_tri[k[0]])
-    for lado in (4, 8, 16, 32):                                                   # triangulos chicos: todos a la vez por clases de tamano
-        sel = np.nonzero((ancho <= lado) & (ancho > lado // 2 if lado > 4 else ancho >= 1))[0]
-        if not len(sel): continue
-        for a in range(0, len(sel), 20000):
-            s = sel[a:a + 20000]; ox, oy = np.meshgrid(np.arange(lado), np.arange(lado)); emitir(s, mnx[s][:, None] + ox.ravel()[None, :], mny[s][:, None] + oy.ravel()[None, :])
-    for t in np.nonzero(ancho > 32)[0]:                                           # los grandes (pisos, paredes): uno por uno
-        gx, gy = np.meshgrid(np.arange(mnx[t], mxx[t] + 1), np.arange(mny[t], mxy[t] + 1)); emitir(np.array([t]), gx.reshape(1, -1), gy.reshape(1, -1))
-    if cand_i:
-        I = np.concatenate(cand_i); Zc = np.concatenate(cand_z); T = np.concatenate(cand_t)
-        np.minimum.at(zb, I, Zc); gana = Zc <= zb[I] + 1e-9; cb[I[gana]] = col[T[gana]]; ib[I[gana]] = mid[T[gana]]
-    return (cb.reshape(H, W, 3), ib.reshape(H, W)) if ids else cb.reshape(H, W, 3)
 
 
 def _caja(c, s):

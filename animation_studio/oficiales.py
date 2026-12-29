@@ -6,6 +6,7 @@ GHWoR: Ultimate Edition con la performance nueva encima de la original: el audio
 
 Los clips cuentan START/END a 30 por segundo y el .ska va a 60: en el catalogo quedan en cuadros de .ska (el doble).
 """
+import carpeta_propia
 import collections, copy, json, pathlib, struct, sys, threading
 
 AQUI = pathlib.Path(__file__).resolve().parent
@@ -475,7 +476,7 @@ GUARDA = ('cortes', 'loops', 'luces', 'secs', 'ska_extra', 'cam_propias', 'momen
 
 def archivo_edicion(sid):
     import os
-    return pathlib.Path(os.environ.get('LOCALAPPDATA', str(pathlib.Path.home()))) / 'GHWoR UE Animation Studio' / 'oficiales' / ('%s.pkl' % sid)
+    return carpeta_propia.DATOS / 'oficiales' / ('%s.pkl' % sid)
 
 
 def guardar_edicion(plan):

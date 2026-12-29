@@ -1,5 +1,9 @@
 """Traduccion al tailandes de la interfaz del Studio (claves = textos en espanol del codigo). Lo que falta aca se muestra en ingles."""
 TEXTOS = {
+    'Abriendo la vista 3D…': 'กำลังเปิดมุมมอง 3D…', 'No se pudieron leer los personajes del juego:': 'อ่านตัวละครของเกมไม่ได้:',
+    'La vista 3D no pudo dibujar el escenario:\n%s': 'มุมมอง 3D วาดเวทีไม่ได้:\n%s',
+    'Guitarrista y bajista': 'มือกีตาร์และมือเบส', 'guitarrista y bajista': 'มือกีตาร์และมือเบส',
+    'Sirve para los dos: soltala en la fila del guitarrista o en la del bajista.': 'ใช้ได้กับทั้งสองคน: วางบนแถวของมือกีตาร์หรือแถวของมือเบส',
     'Importar de Blender': 'นำเข้าจาก Blender',
     'Animaciones personalizadas': 'แอนิเมชันที่กำหนดเอง',
     'Abre un archivo .blend o una animación enviada desde Blender.': 'เปิดไฟล์ .blend หรือแอนิเมชันที่ส่งจาก Blender',
@@ -117,7 +121,7 @@ TEXTOS = {
     'Quitar la selección\tEsc': 'ยกเลิกการเลือก\tEsc', 'Regenerando cámaras y animaciones…': 'กำลังสร้างกล้องและแอนิเมชันใหม่…',
     'Se ve aplicada en la escena.': 'เห็นผลในฉาก', 'Si seguís sin exportar, se pierden.': 'ถ้าดำเนินการต่อโดยไม่ส่งออก จะหายไป',
     'Tempo: <b>%g BPM</b> &nbsp; Compás: <b>4/4</b>': 'จังหวะ: <b>%g BPM</b> &nbsp; ห้อง: <b>4/4</b>', 'Toda la banda': 'ทั้งวง', 'Toma del momento (%d de %d)': 'ช็อตของโมเมนต์ (%d จาก %d)',
-    'Usar una cámara del momento': 'ใช้กล้องของโมเมนต์', 'Vista esquemática (no es el render del juego)': 'มุมมองแผนผัง (ไม่ใช่ภาพเรนเดอร์ของเกม)',
+    'Usar una cámara del momento': 'ใช้กล้องของโมเมนต์',
     'Vista libre · arrastrá para orbitar, rueda para acercar, botón derecho para desplazar': 'มุมมองอิสระ · ลากเพื่อหมุน ล้อเมาส์เพื่อซูม ปุ่มขวาเพื่อเลื่อน',
     'Vista previa de escena': 'ตัวอย่างฉาก', 'Vocalista (Animación)': 'นักร้อง (แอนิเมชัน)',
     'Zoom: de toda la canción a milisegundos (también Ctrl + rueda sobre la línea)': 'ซูม: จากทั้งเพลงจนถึงมิลลิวินาที (หรือ Ctrl + ล้อเมาส์บนไทม์ไลน์)',

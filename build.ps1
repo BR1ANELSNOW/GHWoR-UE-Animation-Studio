@@ -1,6 +1,9 @@
 # Arma el programa en ..\Programa. Necesita Python 3.12 de 64 bits.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
+# los temporales de la compilacion, en esta carpeta y no en el disco de Windows
+$temporal = Join-Path $PSScriptRoot 'build\temporal'; New-Item -ItemType Directory -Force $temporal | Out-Null
+$env:TEMP = $temporal; $env:TMP = $temporal; $env:PIP_CACHE_DIR = "$temporal\pip"; $env:PYINSTALLER_CONFIG_DIR = "$temporal\pyinstaller"
 if (Get-Process 'GHWoR UE Animation Studio' -ErrorAction SilentlyContinue) { throw 'Cerra el Studio antes de compilar.' }
 python -m pip install --quiet -r requirements.txt
 if ($LASTEXITCODE) { throw 'Error instalando dependencias' }

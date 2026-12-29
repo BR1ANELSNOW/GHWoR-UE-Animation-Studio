@@ -1,4 +1,5 @@
 """GHWoR UE Animation Studio: editor de canciones para Warriors of Rock."""
+import carpeta_propia
 import json, os, pathlib, struct, sys
 
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -10,7 +11,7 @@ import rb3_chart
 import rb3_pak
 import editor
 
-APPDATA = pathlib.Path(os.environ.get('APPDATA', pathlib.Path.home())) / 'GHWoR UE Animation Studio'
+APPDATA = carpeta_propia.DATOS
 AJUSTES = APPDATA / 'ajustes.json'
 TITULO = 'GHWoR UE Animation Studio'
 
@@ -199,7 +200,7 @@ class Estudio(QtWidgets.QMainWindow):
         super().__init__(); self.setWindowTitle(TITULO); self.resize(1560, 900); self.setStyleSheet(editor.UI.ESTILO)
         self.ed = None; self.aj = cargar_ajustes(); self.archivo_inicial = archivo
         if self.aj.get('root'): juego.fijar(self.aj['root'])
-        if self.aj.get('juego_elegido') and juego.datos_de(self.aj.get('root')) is not None and (juego.es_ue(self.aj['root']) or self.aj.get('sin_ue')): self.eleccion()
+        if juego.datos_de(self.aj.get('root')) is not None and (juego.es_ue(self.aj['root']) or self.aj.get('sin_ue')): self.eleccion()
         else: self.buscar_juego()
 
     def buscar_juego(self):

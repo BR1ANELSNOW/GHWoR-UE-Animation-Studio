@@ -32,15 +32,6 @@ CAM_DE_ROL = {range(8, 12): 'g', range(13, 17): 'v', range(18, 22): 'b', range(2
 ZOOM_CAM = {0: 2.3, 1: 1.9, 2: 1.2, 3: 1.6}                     # cerca, 2, lejos, detras
 
 
-def rol_y_zoom(n):
-    """(objetivo, zoom) aproximados de la camara nativa n para la vista esquematica."""
-    for rg, r in CAM_DE_ROL.items():
-        if n in rg: return r, ({0: 1.0, 1: 1.15, 2: 1.5, 3: 1.25} if r == 'e' else ZOOM_CAM).get((n - rg.start) % 4, 1.6)
-    if n == 43: return 'p', 1.4
-    if n in (45, 46): return 'v', 2.6
-    if n in (74, 75): return 'e', 1.3
-    return 'e', 1.0
-
 _NOMBRES = None
 
 
@@ -97,11 +88,6 @@ def _rot_de_a(u, v):
 
 TILT = 20.0
 MANO_GIRO = __import__('os').environ.get('STUDIO_MANO_GIRO', '1') == '1'
-
-
-def camara_vista():
-    """(derecha, hacia la camara) de la vista 3/4 que mira al personaje de frente (el esqueleto mira a -X)."""
-    a = math.radians(35); to = np.array([-math.cos(a), -math.sin(a), 0.0]); der = np.cross([0, 0, 1.0], to); return der, to
 
 
 SLAVE = 0xfbf730f6                              # cadena de IK con objetivos propios de la animacion
@@ -168,7 +154,6 @@ class Marioneta:
         self.largos = {'brazo': (L(9), L(10)), 'pierna': (L(16), L(17))}
         self.sgn = 1.0; self.pose_reposo()
         self.base = np.zeros(2)                                          # la animacion va absoluta respecto de la marca, como en el juego (no recentrar)
-        self.centro = np.array(self.pose(0)[1][:2], dtype=float)         # solo para el dibujo esquematico
 
     def pose_reposo(self):
         """Signo del eje 'adelante' de la pelvis, calculado una vez con el esqueleto en reposo (el pie apunta hacia delante)."""
@@ -425,50 +410,6 @@ def pose_bind(sk, J):
     return m.matrices(0, extra=cadenas)
 
 
-def proyectar(V, x, y_pies, esc, base):
-    """(X, Y, profundidad) en pantalla de puntos 3D (Z arriba) con la vista 3/4 de frente."""
-    der, to = camara_vista(); V = np.atleast_2d(V)
-    return x + ((V[:, 0] - base[0]) * der[0] + (V[:, 1] - base[1]) * der[1]) * esc, y_pies - V[:, 2] * esc, V[:, 0] * to[0] + V[:, 1] * to[1]
-
-
-PALETA = np.array([(224, 172, 140), (40, 36, 44), (150, 40, 60), (60, 90, 150), (200, 200, 205), (90, 60, 40), (230, 120, 40), (60, 140, 90)], dtype=np.float64)
-
-
-def colores_malla(mq):
-    """Color base de cada malla (sin texturas) a partir de su material: tinte de la ropa, piel, pelo o cuero."""
-    tpl = mq.d.get('mat_tpl'); tint = mq.d.get('mat_tint'); n = int(mq.mesh.max()) + 1; col = np.zeros((n, 3))
-    piel = np.array([226, 178, 148.0])
-    for m in range(n):
-        if tpl is None or m >= len(tpl): col[m] = PALETA[m % len(PALETA)]; continue
-        t = np.array(tint[m], dtype=float); tp = int(tpl[m])
-        if tp in (0x6f3f03f3, 0xb7a178ff): col[m] = (45, 38, 70)                            # pelo, cejas y pestanas
-        elif abs(t[0] - 0.9) < 0.05 and abs(t[1] - 0.86) < 0.05 or m == 26: col[m] = piel   # piel
-        else: col[m] = np.clip(t * 255.0 * 1.25, 55, 255)
-    return col
-
-
-def dibujar_modelo(p, mq, G, x, y_pies, esc, base, k, tinte, col_malla):
-    """Dibuja el modelo deformado con una nube de puntos ordenada por profundidad (rapido en CPU); k = pixeles por unidad de escena."""
-    V, Nn = mq.deformar(G); der, to = camara_vista(); F = mq.d['caras']
-    nn = Nn / (np.linalg.norm(Nn, axis=1, keepdims=True) + 1e-9); L = np.array([0.55, 0.35, 0.75]); L = L[0] * to + L[1] * -der + np.array([0, 0, L[2]]); L /= np.linalg.norm(L)
-    luz = 0.38 + 0.62 * np.clip(nn @ L, 0, 1); col = col_malla[mq.mesh] * luz[:, None] * 0.85 + np.array(tinte) * 0.15
-    # puntos: los vertices, el centro de cada triangulo y los puntos medios de sus lados (la malla se rellena sin huecos)
-    a, b, c = F[:, 0], F[:, 1], F[:, 2]
-    Vs = np.concatenate([V, (V[a] + V[b] + V[c]) / 3])
-    Cs = np.concatenate([col, col[a]])
-    X = x + ((Vs[:, 0] - base[0]) * der[0] + (Vs[:, 1] - base[1]) * der[1]) * esc; Y = y_pies - Vs[:, 2] * esc
-    dep = Vs[:, 0] * to[0] + Vs[:, 1] * to[1]
-    sz = max(2, int(round(k * 1.2))); x0 = float(X.min()) - 2; y0 = float(Y.min()) - 2
-    w = int((X.max() - x0) * k) + sz + 4; h = int((Y.max() - y0) * k) + sz + 4
-    if w < 4 or h < 4 or w > 4000 or h > 4000: return
-    px = ((X - x0) * k).astype(np.int32); py = ((Y - y0) * k).astype(np.int32); orden = np.argsort((dep * 4000).astype(np.int32))
-    ix = np.concatenate([px[orden] + dx for dy in range(sz) for dx in range(sz)]); iy = np.concatenate([py[orden] + dy for dy in range(sz) for dx in range(sz)])
-    c = np.tile(np.clip(Cs[orden], 0, 255), (sz * sz, 1)); img = np.zeros((h, w, 4), dtype=np.uint8)
-    img[iy, ix, 0] = c[:, 2]; img[iy, ix, 1] = c[:, 1]; img[iy, ix, 2] = c[:, 0]; img[iy, ix, 3] = 255
-    qi = QtGui.QImage(img.data, w, h, w * 4, QtGui.QImage.Format_ARGB32).copy()
-    p.drawImage(QtCore.QRectF(x0, y0, w / k, h / k), qi)
-
-
 class RelojMudo(QtCore.QObject):
     """Reproductor sin sonido, con la misma cara que QMediaPlayer: corre el cabezal de una cancion oficial sin audio para escuchar."""
     positionChanged = QtCore.Signal(int); playbackStateChanged = QtCore.Signal(object)
@@ -500,6 +441,8 @@ def picos(mp3, ffmpeg, por_s=10):
 
 JUEGOS = [('warriors', 'Warriors of Rock'), ('guitar hero 5', 'GH5'), ('band hero', 'Band Hero (BH)'), ('metallica', 'GH Metallica (GHM)'),
           ('van halen', 'GH Van Halen (GHVH)'), ('smash hits', 'GH Smash Hits (GHSH)'), ('world tour', 'GH World Tour (GHWT)'), ('rock band 3', 'Rock Band 3')]
+GUIT_Y_BAJO = 'Guitarrista y bajista'
+ELIGE_FILA = 'Sirve para los dos: soltala en la fila del guitarrista o en la del bajista.'
 MUSICO = {'g': ('Guitarrista', '#e8a33d'), 'b': ('Bajista', '#5bc0de'), 'v': ('Cantante', '#d9534f'), 'd': ('Baterista', '#9b6bd1')}
 
 
@@ -546,7 +489,7 @@ class Navegador(QtWidgets.QTreeWidget):
 
     def terminar(self):
         """Ordena (juegos en orden fijo, musicos y el resto alfabetico) y escribe cuantos hay en cada rama."""
-        orden = [c for _, c in JUEGOS]; musicos = [n for n, _ in MUSICO.values()]
+        orden = [c for _, c in JUEGOS]; musicos = [GUIT_Y_BAJO] + [n for n, _ in MUSICO.values()]
         def clave(it):
             t = it.text(0)
             if t in orden: return (0, orden.index(t), '')
@@ -619,24 +562,12 @@ class MarionetaBateria(Marioneta):
             self.rot[b] = (uno, [q[b]]); self.tr[b] = (uno, [t[b]])
 
 
-class Escena(QtWidgets.QWidget):
-    """Vista esquematica de la escena en el cabezal: la banda, la camara activa (encuadre) y el loop de cada rol. No es el render del juego."""
+class Escena:
+    """Que pasa en el cabezal: la camara activa y la animacion de cada musico. No dibuja nada: lo dibuja la vista 3D (vista3d.py)."""
     def __init__(self, ed):
-        super().__init__(); self.ed = ed; self.setMinimumSize(380, 250); self.cache = {}; self.sk = None; self.mq = None; self.mq_probado = False
+        self.ed = ed; self.cache = {}; self.sk = None
         try: self.sk = core.Skeleton()
         except Exception: pass
-
-    def modelo(self):
-        """(maniqui de Judy, matrices de su pose de modelado, colores por malla) o None si no hay datos."""
-        if not self.mq_probado:
-            self.mq_probado = True
-            try:
-                import personajes
-                r = personajes.cargar(personajes.por_defecto('b'), self.sk); J = r['J'] if r else None
-                if J is not None and self.sk is not None:
-                    bind = judy.rest_globales(self.sk); mq = judy.Maniqui(J, bind); self.mq = (mq, bind, colores_malla(mq))
-            except Exception: self.mq = None
-        return self.mq
 
     def marioneta(self, k, guitarra=False):
         k0 = k; sk = getattr(self, 'sk_char', None) or self.sk          # esqueleto propio del personaje que se dibuja (proporciones, manos, pelo)
@@ -1000,43 +931,6 @@ class Escena(QtWidgets.QWidget):
         dura = self.ed.dura_animacion(act) if hasattr(self.ed, 'dura_animacion') else 0
         return act if not dura or t - act[0] < dura else base
 
-    def paintEvent(self, e):
-        p = QtGui.QPainter(self); p.setRenderHint(QtGui.QPainter.Antialiasing); W, H = self.width(), self.height()
-        cam, nom = self.estado()
-        if isinstance(cam, int) and getattr(self.ed, 'cam_real', True):
-            try:
-                # el encuadre real cuesta mas que la vista esquematica: se vuelve a calcular como mucho 8 veces por segundo
-                ult = getattr(self, 'real_cache', None); ahora = time.time()
-                if ult is None or ult[0] != (cam, W, H) or ahora - ult[1] > 0.12:
-                    img = QtGui.QImage(W, H, QtGui.QImage.Format_RGB32); q = QtGui.QPainter(img); q.setRenderHint(QtGui.QPainter.Antialiasing)
-                    ok = self.pintar_real(q, cam, nom); q.end(); self.real_cache = ult = ((cam, W, H), ahora, img if ok else None)
-                if ult[2] is not None: p.drawImage(0, 0, ult[2]); p.end(); return
-            except Exception as ex: self.error_real = repr(ex)
-        if isinstance(cam, tuple): obj, z = cam[1], 2.0; cam = None
-        else: obj, z = rol_y_zoom(cam) if cam is not None else ('e', 1.0)
-        centro = {'g': (0.73, 0.62), 'b': (0.27, 0.62), 'v': (0.5, 0.58), 'd': (0.5, 0.36), 'e': (0.5, 0.5), 'p': (0.5, 0.9)}[obj]
-        p.fillRect(self.rect(), QtGui.QColor(10, 11, 16)); p.save()
-        tgt = [centro[0] * W, centro[1] * H + (24 if obj in 'gbv' else 0), z]
-        if getattr(self, 'cur', None) is None or abs(self.cur[0] - tgt[0]) > 4 * W: self.cur = list(tgt)
-        else: self.cur = [c + (t - c) * 0.28 for c, t in zip(self.cur, tgt)]      # la camara se desplaza con suavidad hacia el objetivo
-        cx, cy, z = self.cur; p.translate(W / 2, H / 2); p.scale(z, z)
-        if cam in (74, 75): p.rotate(3 * math.sin(self.ed.linea.play / 1500.0))
-        p.translate(-cx, -cy)
-        g = QtGui.QRadialGradient(W * 0.5, H * 0.4, W * 0.7); g.setColorAt(0, QtGui.QColor(70, 40, 110)); g.setColorAt(1, QtGui.QColor(14, 12, 24)); p.fillRect(QtCore.QRectF(-W, -H, 3 * W, 3 * H), g)
-        for k, col in enumerate(('#27d3c3', '#e8892b', '#c77dff', '#5bc0de')):         # focos
-            c = QtGui.QColor(col); c.setAlpha(46); x = W * (0.12 + 0.25 * k); p.setBrush(c); p.setPen(QtCore.Qt.NoPen); p.drawPolygon(QtGui.QPolygonF([QtCore.QPointF(x, 0), QtCore.QPointF(x - 40, H * 0.7), QtCore.QPointF(x + 40, H * 0.7)]))
-        p.setBrush(QtGui.QColor(28, 24, 40)); p.drawRect(QtCore.QRectF(-W, H * 0.78, 3 * W, H))
-        for i in range(14):                                                               # publico
-            x = (i + 0.5) * W / 14; p.setBrush(QtGui.QColor(8, 8, 12)); p.drawEllipse(QtCore.QPointF(x, H * 0.97), 22, 26)
-        self.musico(p, W * 0.5, H * 0.3, 0.8, '#9b6bd1', 'Baterista', None, True)
-        for rol, x, y, col, tag in ((self.ed.ROL_G, 0.73, 0.62, '#e8a33d', 'Guitarrista'), (self.ed.ROL_B, 0.27, 0.62, '#5bc0de', 'Bajista'), (self.ed.ROL_V, 0.5, 0.58, '#d9534f', 'Cantante')):
-            self.musico(p, W * x, H * y, 1.0, col, tag, self.animacion(rol), False)
-        p.restore()
-        p.setPen(QtGui.QPen(QtGui.QColor('#27d3c3'), 1)); p.drawRect(6, 6, W - 12, H - 12)
-        p.setPen(QtGui.QColor(255, 255, 255)); f = p.font(); f.setBold(True); p.setFont(f); p.drawText(14, 24, 'Cámara: ' + nom)
-        f.setBold(False); p.setFont(f); p.setPen(QtGui.QColor(150, 155, 170)); p.drawText(14, H - 12, 'Vista esquemática (no es el render del juego)')
-        p.end()
-
     def nota_activa(self):
         """Nota de camara del juego activa (vista previa o corte bajo el cabezal); None si no hay."""
         cam, _ = self.estado(); return cam if isinstance(cam, int) else None
@@ -1120,87 +1014,6 @@ class Escena(QtWidgets.QWidget):
             return None, ' · NO SIRVE ACÁ: este escenario no tiene esa cámara; en el juego no se ve', 0
         if cam is None: return None
         return cam, nota_txt, n_var
-
-    def pintar_real(self, p, nota, nom):
-        """La toma como la define el juego: la banda en perspectiva desde la posicion, el giro y el campo visual reales de esa camara."""
-        import camara_real as CR
-        D = CR.datos(); ed = self.ed
-        if not D: return False
-        r = self.resolver_camara(nota)
-        if r is None or r[0] is None: return False
-        cam, nota_txt, n_var = r
-        W, H = self.width(), self.height(); fw = min(W - 16, (H - 44) * 16 / 9.0); fh = fw * 9 / 16.0
-        rect = QtCore.QRectF((W - fw) / 2, 30 + (H - 44 - fh) / 2, fw, fh); vista = CR.Vista(cam, rect)
-        p.fillRect(self.rect(), QtGui.QColor(8, 9, 13)); p.save(); p.setClipRect(rect)
-        g = QtGui.QLinearGradient(0, rect.top(), 0, rect.bottom()); g.setColorAt(0, QtGui.QColor(46, 30, 78)); g.setColorAt(1, QtGui.QColor(16, 14, 26)); p.fillRect(rect, g)
-        p.setPen(QtGui.QPen(QtGui.QColor(90, 80, 130, 150), 1))                                   # piso del escenario (cuadricula de 2 m) y borde hacia el publico
-        for x in range(-8, 9, 2): vista.linea(p, (x, 0, -4), (x, 0, 8), 12)
-        for z in range(-4, 9, 2): vista.linea(p, (-8, 0, z), (8, 0, z), 16)
-        p.setPen(QtGui.QPen(QtGui.QColor('#27d3c3'), 2)); vista.linea(p, (-8, 0, 8), (8, 0, 8), 16)
-        mod = self.modelo() if getattr(ed, 'ver_modelo', True) else None; A = D['actores']; figs = []
-        for rl, rol, col, tag in (('d', None, '#9b6bd1', 'Baterista'), ('g', ed.ROL_G, '#e8a33d', 'Guitarrista'), ('b', ed.ROL_B, '#5bc0de', 'Bajista'), ('v', ed.ROL_V, '#d9534f', 'Cantante')):
-            if rl in A: figs.append((float((np.array(A[rl]) - vista.C) @ vista.f), rl, rol, col, tag))
-        for dist, rl, rol, col, tag in sorted(figs, reverse=True):                                   # del mas lejano al mas cercano
-            pos = np.array(A[rl], dtype=float); c = QtGui.QColor(col); m, fr, _ = (self.animacion(rol) if rol else None) or (None, 0, '')
-            mk = self.marca(rl) if self.marca(rl) in A else rl; pos = np.array(A[mk], dtype=float)
-            if dist < -1.0 and mk == rl: continue
-            if mod is not None:
-                mq, bind, colm = mod; G = m.matrices(fr) if m is not None else bind; base = m.base if m is not None else np.zeros(2)
-                V, Nn = mq.deformar(G); F = mq.d['caras']; cols = CR.colores(mq, Nn, colm, (c.red(), c.green(), c.blue()), vista)
-                Vs = np.concatenate([V, (V[F[:, 0]] + V[F[:, 1]] + V[F[:, 2]]) / 3]); Cs = np.concatenate([cols, cols[F[:, 0]]])
-                buf, esc, sz = CR.lienzo(vista, pos + np.array([0, 1.0, 0])); CR.salpicar(buf, esc, sz, vista, CR.a_mundo(Vs, base, pos, CR.giro_de(mk)), Cs)
-                p.setRenderHint(QtGui.QPainter.SmoothPixmapTransform, esc > 1.0); p.drawImage(rect, CR.imagen(buf))
-            else:
-                p.setPen(QtGui.QPen(c, 4, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap)); vista.linea(p, pos, pos + np.array([0, 1.7, 0]), 6); vista.linea(p, pos + np.array([-0.4, 1.4, 0]), pos + np.array([0.4, 1.4, 0]), 4)
-            X, Y, Z = vista.proyectar(pos + np.array([0, 2.0, 0]))
-            if Z[0] > 0.3 and np.isfinite(X[0]): p.setPen(QtGui.QColor(225, 228, 238)); p.drawText(QtCore.QRectF(X[0] - 70, Y[0] - 16, 140, 14), QtCore.Qt.AlignCenter, tag)
-        p.restore()
-        p.setPen(QtGui.QPen(QtGui.QColor('#27d3c3'), 1)); p.setBrush(QtCore.Qt.NoBrush); p.drawRect(rect)
-        p.setPen(QtGui.QColor(255, 255, 255)); f = p.font(); f.setBold(True); p.setFont(f); p.drawText(14, 20, 'Cámara: ' + nom)
-        f.setBold(False); p.setFont(f); p.setPen(QtGui.QColor(150, 155, 170))
-        esc_n = getattr(CR, 'NOMBRE_ESCENARIO', {}).get(str(D.get('escenario', '')).lower(), D.get('escenario', ''))
-        p.drawText(14, H - 8, 'Encuadre real del juego en %s%s%s' % (esc_n, ' · el juego elige entre %d tomas de este tipo' % n_var if n_var > 1 else '', nota_txt))
-        return True
-
-    def musico(self, p, x, y, s, col, tag, anim, bateria):
-        c = QtGui.QColor(col)
-        m, fr, nom = anim if anim else (None, 0, '')
-        mod = self.modelo() if getattr(self.ed, 'ver_modelo', True) else None
-        zoom = self.cur[2] if getattr(self, 'cur', None) else 1.0
-        vis = abs((x - self.cur[0]) * zoom) < self.width() * 0.8 + 120 if getattr(self, 'cur', None) else True
-        if mod is not None and vis and not bateria and (m is not None or anim is None or anim[0] is None):
-            mq, bind, colm = mod; tint = (c.red(), c.green(), c.blue())
-            if m is not None:
-                G = m.matrices(fr); base = m.centro
-            else: G = bind; base = np.zeros(2)
-            dibujar_modelo(p, mq, G, x, y + 76 * s, 62 * s, base, zoom, tint, colm)
-            if m is not None and m.guitarra:
-                a, b, _ = proyectar(np.array([m.cuerpo - m.cuello * 0.12, m.cuerpo + m.cuello * 0.75]), x, y + 76 * s, 62 * s, base)
-                p.setPen(QtGui.QPen(QtGui.QColor('#8a5a2b'), 5, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap)); p.drawLine(QtCore.QPointF(a[0], b[0]), QtCore.QPointF(a[1], b[1]))
-        elif m is not None:
-            self.esqueleto(p, m, fr, x, y + 76 * s, 62 * s, c)
-        else:
-            p.setPen(QtCore.Qt.NoPen); p.setBrush(QtGui.QColor(20, 20, 26)); p.drawRoundedRect(QtCore.QRectF(x - 22 * s, y - 10 * s, 44 * s, 84 * s), 14, 14)
-            p.setBrush(c); p.drawEllipse(QtCore.QPointF(x, y - 26 * s), 15 * s, 15 * s); p.setPen(QtGui.QPen(c, 3))
-            p.drawLine(QtCore.QPointF(x - 22 * s, y + 4 * s), QtCore.QPointF(x - 38 * s, y + 38 * s)); p.drawLine(QtCore.QPointF(x + 22 * s, y + 4 * s), QtCore.QPointF(x + 40 * s, y + 30 * s))
-        p.setPen(QtGui.QColor(225, 228, 238)); p.drawText(QtCore.QRectF(x - 90, (y - 56 * s) if bateria else (y + 80 * s), 180, 14), QtCore.Qt.AlignCenter, tag)
-        if nom: p.setPen(QtGui.QColor(150, 155, 170)); p.drawText(QtCore.QRectF(x - 90, y + 94 * s, 180, 14), QtCore.Qt.AlignCenter, nom)
-
-    def esqueleto(self, p, m, fr, x, y_pies, esc, col):
-        """Dibuja el esqueleto del cuadro fr: vista 3/4, X lateral y Z arriba; los huesos van de padre a hijo."""
-        g, pelv, pos = m.pose(fr); base = m.centro; sk = m.sk
-        def pr(v): px, py, _ = proyectar(v, x, y_pies, esc, base); return QtCore.QPointF(float(px[0]), float(py[0]))
-        p.setBrush(QtCore.Qt.NoBrush); p.setPen(QtGui.QPen(QtGui.QColor(0, 0, 0, 90), 11, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap))
-        segs = [(sk.parent[b], b) for b in HUESOS if sk.parent[b] in pos and sk.parent[b] != 0]
-        for q, b in segs: p.drawLine(pr(pos[q]), pr(pos[b]))
-        if m.guitarra:
-            p.setPen(QtGui.QPen(QtGui.QColor('#8a5a2b'), 9, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap)); p.drawLine(pr(pos[112]), pr(pos[113]))
-        p.setPen(QtGui.QPen(col, 6, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap))
-        for q, b in segs: p.drawLine(pr(pos[q]), pr(pos[b]))
-        p.setPen(QtCore.Qt.NoPen); p.setBrush(col.lighter(150)); h = pr(pos[6]); p.drawEllipse(h, 7.5 * esc / 62.0, 7.5 * esc / 62.0)
-        p.setBrush(QtGui.QColor('#ffffff'))
-        for b in (10, 14): p.drawEllipse(pr(pos[b]), 4, 4)
-
 
 class Picos(QtWidgets.QWidget):
     """Onda del audio completa con el cabezal; clic para moverlo."""
