@@ -386,7 +386,7 @@ class Linea(QtWidgets.QWidget):
             y, h = self.lugar(clave, i); x = self.x_de(t0); w = max(6, (t1 - t0) / 1000.0 * self.pps)
             if x > self.width() or x + w < self.cab: continue
             if clave == 'cam': n = self.ed.plan['cortes'][i][2]; col = color_mom(n) or color_cam(n); txt = self.ed.MOM_CAM_TXT.get(n) or nombre_toma(n, str(n))
-            elif clave == 'cp': c_ = self.ed.plan['cam_propias'][i]; col = QtGui.QColor(UI.MUSICO[self.ed.musico_de('cp', c_)][1]); txt = '🎥 ' + c_[2]
+            elif clave == 'cp': c_ = self.ed.plan['cam_propias'][i]; col = QtGui.QColor(UI.MUSICO[self.ed.musico_de('cp', c_)][1]); nc = len(rb3_pak.camaras_de_cp(c_)); txt = '🎥 ' + ('%d × ' % nc if nc > 1 else '') + c_[2]
             elif clave == 'mom': m = self.ed.momento(self.ed.plan['momentos'][i][2]); col = QtGui.QColor(UI.MUSICO[next(iter(m['roles']))][1] if m and len(m['roles']) == 1 else COL_FILA['mom']); txt = '%s · %s' % (m['nombre'], self.ed.quienes(m)) if m else 'momento'          # el de un solo musico, con su color
             elif clave == 'esc': col = QtGui.QColor(COL_FILA['esc']); txt = self.ed.texto_escena(self.ed.plan['escenas'][i])
             elif clave == 'efx':
@@ -394,6 +394,8 @@ class Linea(QtWidgets.QWidget):
             elif clave == 'lw': v = self.ed.plan['luces'][i][1]; nota = (v >> 16) & 0xff; col = QtGui.QColor(LUZ.color(nota)); txt = LUZ.nombre(nota)
             else: col = QtGui.QColor([r[2] for r in ROLES][('lg', 'lb', 'lv').index(clave)]); x_ = self.ed.plan['loops'][i]; dura = self.ed.dura_animacion(x_); txt = NES.nombre_vis(x_[2])
             if clave in ('lg', 'lb', 'lv') and dura: txt = ('%s · %s' % (segundos(dura), txt)) if t1 - t0 >= dura - 20 else ('%s de %s · %s' % (segundos(t1 - t0), segundos(dura), txt))
+            de = self.ed.inicio_de(clave, self.lista_de(clave)[i])
+            if de: txt = '⏩ %s · %s' % (segundos(de), txt)          # no arranca en el primer cuadro
             sel = self.en_sel(clave, self.lista_de(clave)[i])
             p.setBrush(col.lighter(130) if sel else col); p.setPen(QtGui.QPen(QtGui.QColor('#fff') if sel else QtGui.QColor(20, 20, 24), 2 if sel else 1))
             p.drawRoundedRect(QtCore.QRectF(x, y + 3, w - 1, h - 6), 4, 4); p.setPen(QtGui.QColor(15, 15, 18))
@@ -414,7 +416,7 @@ class Linea(QtWidgets.QWidget):
             pl = self.ed.plan
             firma = hash(repr((pl['cortes'], pl.get('momentos'), [(c[0], c[1]) for c in pl.get('cam_propias', [])], pl.get('escenas'))))
             if getattr(self, '_firma_huecos', None) != firma:
-                import rb3_pak; self._huecos = rb3_pak.huecos_del_plan(pl); self._firma_huecos = firma
+                self._huecos = rb3_pak.huecos_del_plan(pl); self._firma_huecos = firma
             for t0, l, n in self._huecos:
                 x = self.x_de(t0); w = max(4, l / 1000.0 * self.pps)
                 if x > self.width() or x + w < self.cab: continue
@@ -451,7 +453,7 @@ class Linea(QtWidgets.QWidget):
             else: self.fijar([(b[0], obj)] + [x for x in self.multi if x[1] is not obj])          # pasa a ser el principal, el grupo sigue seleccionado
             lista = self.lista_de(b[0])
             t0 = obj[0]; largo = obj[1] if b[0] in ('cam', 'cp', 'esc', 'efx') else rb3_pak.tramo_momento(obj) if b[0] == 'mom' else (rb3_pak.pedazo(obj) or (0, 0))[1]; ant = 0; sig = self.ed.dur
-            desde0 = (obj[3] if len(obj) > 3 else 0) if b[0] == 'mom' else ((obj[5] if len(obj) > 5 else 0) if b[0] in ('lg', 'lb', 'lv') else 0)
+            desde0 = self.ed.inicio_de(b[0], obj)
             if b[0] in ('lg', 'lb', 'lv'):
                 mios = [(q[2], q[3]) for q in self.bloques() if q[0] == b[0] and q[1] != b[1]]; ext = next((q for q in self.bloques() if q[0] == b[0] and q[1] == b[1]), None)
                 largo = ext[3] - ext[2]; ant = max([fin for ini, fin in mios if ini < t0] or [0]); sig = min([ini for ini, fin in mios if ini > t0] or [self.ed.dur])
@@ -497,6 +499,9 @@ class Linea(QtWidgets.QWidget):
                 fin = self.snap(t0 + largo + dt)
                 nuevo = max(300, min(65535 if not es_loop else 10 ** 9, int(fin - t0)))
                 if es_loop: nuevo = max(300, min(int(d['sig'] - t0), nuevo))
+                if d['clave'] == 'cp': nuevo = max(300, min(nuevo, self.ed.dura_clip(c) - d['desde0']))
+            elif d['borde'] == 'izq' and d['clave'] == 'cp':                # recortar el principio: el clip arranca mas adelante, lo demas queda donde estaba
+                ini = max(0, t0 - d['desde0'] + self.ed.inicio_minimo(c), min(t0 + largo - 300, self.snap(t0 + dt))); c[0] = int(ini); nuevo = int(t0 + largo - ini); self.ed.fijar_inicio('cp', c, d['desde0'] + ini - t0)
             elif d['borde'] == 'izq':
                 ini = self.snap(t0 + dt); ini = max(d['ant'] if es_loop else 0, min(t0 + largo - 300, ini)); c[0] = int(ini); nuevo = int(t0 + largo - ini)
             else:
@@ -547,7 +552,10 @@ class Linea(QtWidgets.QWidget):
         n = len(self.multi); filas = {k for k, o in self.multi}
         if b and n == 1:
             clave, i = b[0], b[1]
-            if clave == 'cp': m.addAction('Editar cámara propia…', lambda: ed.camara_propia(i, 0)); m.addAction('Que lo filme su cámara', lambda: ed.filmar_clip(i))
+            if clave == 'cp':
+                nc = len(rb3_pak.camaras_de_cp(ed.plan['cam_propias'][i]))
+                for j in range(nc): m.addAction('Editar cámara propia…' if nc == 1 else 'Editar la cámara %d…' % (j + 1), lambda j=j: ed.camara_propia(i, j))
+                m.addAction('Que lo filme su cámara' if nc == 1 else 'Que lo filmen sus cámaras', lambda: ed.filmar_clip(i))
             elif clave == 'cam':
                 hay = ed.tomas_en(ed.plan['cortes'][i][0])
                 if hay:
@@ -562,6 +570,7 @@ class Linea(QtWidgets.QWidget):
                 m.addAction('Duración x2', lambda: ed.dur_luz(i, 2.0)); m.addAction('Duración /2', lambda: ed.dur_luz(i, 0.5))
             else:
                 m.addAction('Otro loop (aleatorio)', lambda: ed.otro_loop(i, 0)); m.addAction('Loop siguiente', lambda: ed.otro_loop(i, 1)); m.addAction('Loop anterior', lambda: ed.otro_loop(i, -1))
+            if clave in ('cp', 'mom', 'lg', 'lb', 'lv') and ed.deja_elegir_inicio(clave, ed.linea.lista_de(clave)[i]): m.addAction('Elegir el cuadro inicial…', lambda: ed.elegir_inicio(clave, i))
         elif b and n > 1:
             a = m.addAction('%d elementos seleccionados' % n); a.setEnabled(False)
         if b and filas == {'cam'}:
@@ -843,7 +852,7 @@ class Editor(QtWidgets.QDialog):
 
     def filmar_clip(self, i):
         """Pone en la fila de camaras el corte que elige la camara de ese clip, y corre los que tenia encima."""
-        e = next((x for x in rb3_pak.tomas_de_clips(self.plan) if x[3] == i), None)
+        suyas = [x for x in rb3_pak.reparto_de_clips(rb3_pak.tomas_de_clips(self.plan)) if x[3] == i]; e = (suyas[0][0], sum(x[1] for x in suyas)) if suyas else None
         if e is None: self.info_sel.setText('Ese clip no tiene una cámara que se pueda usar acá.'); return
         self.push(); a, b = e[0], e[0] + e[1]; out = []
         for c in self.plan['cortes']:
@@ -851,7 +860,68 @@ class Editor(QtWidgets.QDialog):
             if t1 <= a or t0 >= b: out.append(c); continue
             if a - t0 > rb3_pak.HUECO_MINIMO: out.append([t0, a - t0] + list(c[2:]))
             if t1 - b >= 300: out.append([b, t1 - b] + list(c[2:]))
-        self.plan['cortes'][:] = out + [list(e[:3])]; self.ordenar(); self.linea.update(); self.sin_previa()
+        self.plan['cortes'][:] = out + [list(x[:3]) for x in suyas]; self.ordenar(); self.linea.update(); self.sin_previa()
+
+    # ---- arrancar un clip por la mitad de su animacion
+    CUADROS_S = 60          # asi cuenta los cuadros el juego
+    def inicio_de(self, clave, obj):
+        """Milisegundos de la animacion que se saltea al empezar."""
+        if clave == 'cp': return rb3_pak.desde_de(obj)
+        if clave == 'mom': return rb3_pak.desde_mom(obj)
+        return (rb3_pak.pedazo(obj) or (0, 0))[0] if clave in ('lg', 'lb', 'lv') else 0
+
+    def dura_clip(self, cp):
+        """Lo que dura entera la animacion de un clip de camara."""
+        try: cl = rb3_pak.toma_de(self.plan, cp)[0]
+        except Exception: cl = None
+        return cl['frames'] * 1000 // 60 if cl else self.inicio_de('cp', cp) + int(cp[1])
+
+    def dura_entera(self, clave, obj):
+        if clave == 'cp': return self.dura_clip(obj)
+        if clave == 'mom': m = self.momento(obj[2]); return int((m['fin'] - m['ini']) * 1000 / 60.0) if m else int(obj[1])
+        return self.dura_animacion(obj)
+
+    def inicio_minimo(self, cp):
+        """Una camara ajustada a mano que vino de una cancion exportada ya no trae lo de antes de su inicio."""
+        return max([int((x[4] if len(x) > 4 and isinstance(x[4], dict) else {}).get('cam_desde') or 0) for x in rb3_pak.camaras_de_cp(cp)] + [0])
+
+    def deja_elegir_inicio(self, clave, obj):
+        m = self.momento(obj[2]) if clave == 'mom' else None
+        return self.dura_entera(clave, obj) > 400 and not (m and m.get('evento'))
+
+    def fijar_inicio(self, clave, obj, ms):
+        """El bloque queda donde estaba y arranca `ms` adentro de su animacion; si lo que queda es mas corto que el bloque, el bloque se acorta."""
+        total = self.dura_entera(clave, obj); ms = int(max(self.inicio_minimo(obj) if clave == 'cp' else 0, min(total - 300, ms)))
+        if clave == 'cp':
+            while len(obj) < 5: obj.append({})
+            obj[4] = dict(obj[4] or {}, desde=ms); obj[1] = min(int(obj[1]), total - ms)
+        elif clave == 'mom':
+            previo = rb3_pak.desde_mom(obj); entero = obj[1] >= total - previo - 20; del obj[3:]          # el que llegaba hasta el final sigue llegando
+            obj[1] = total - ms if entero else min(int(obj[1]), total - ms)
+            if ms: obj.append(ms)
+        else:
+            pz = rb3_pak.pedazo(obj); largo = pz[1] if pz else total
+            while len(obj) < 6: obj.append(0)
+            obj[4] = int(min(largo if not pz or pz[0] + largo < total - 20 else total, total - ms)); obj[5] = ms
+
+    def elegir_inicio(self, clave, i):
+        """Cuadro de la animacion en el que arranca el bloque; la vista lo muestra mientras se elige."""
+        obj = self.linea.lista_de(clave)[i]; total = self.dura_entera(clave, obj); por = self.CUADROS_S; antes = copy.deepcopy(obj); volver = self.linea.play
+        self.push(); self.sin_previa()
+        dlg = QtWidgets.QDialog(self); dlg.setWindowTitle('Cuadro inicial'); dlg.setMinimumWidth(420); v = QtWidgets.QVBoxLayout(dlg)
+        t = QtWidgets.QLabel('En qué cuadro de la animación arranca este bloque. La vista muestra ese cuadro.'); t.setWordWrap(True); v.addWidget(t)
+        minimo = (self.inicio_minimo(obj) if clave == 'cp' else 0) * por // 1000; maximo = max(minimo, (total - 300) * por // 1000)
+        h = QtWidgets.QHBoxLayout(); v.addLayout(h); b = QtWidgets.QSlider(QtCore.Qt.Horizontal); s = QtWidgets.QSpinBox(); eti = QtWidgets.QLabel(); eti.setMinimumWidth(110)
+        for w in (b, s): w.setRange(minimo, maximo)
+        h.addWidget(b, 1); h.addWidget(s); h.addWidget(eti)
+        def cambio(n):
+            for w in (b, s): w.blockSignals(True); w.setValue(n); w.blockSignals(False)
+            obj[:] = copy.deepcopy(antes); self.fijar_inicio(clave, obj, int(round(n * 1000.0 / por))); eti.setText('%s / %s' % (segundos(n * 1000.0 / por), segundos(total)))
+            self.linea.play = int(obj[0]) + 1; self.linea.mover_cabezal(); self.linea.update(); self.cabezal(); self.refrescar()
+        b.valueChanged.connect(cambio); s.valueChanged.connect(cambio); cambio(max(minimo, int(round(self.inicio_de(clave, obj) * por / 1000.0))))
+        bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel); bb.accepted.connect(dlg.accept); bb.rejected.connect(dlg.reject); v.addWidget(bb)
+        if dlg.exec() != QtWidgets.QDialog.Accepted: obj[:] = antes; self.hist.pop(); self.linea.play = volver
+        self.ordenar(); self.linea.update(); self.cabezal(); self.refrescar()
 
     def llenar_biblioteca(self):
         """Por categoria: los loops (se repiten hasta el siguiente) van aparte de los momentos (se hacen una vez), y estos, separados en los de un musico
@@ -870,9 +940,18 @@ class Editor(QtWidgets.QDialog):
         except Exception as ex:
             cat = []
             poner('solo', (), 'No se pudo leer el catálogo de cámaras', '', repr(ex))
+        cat = [c for c in cat if c['k'] in idx and (not c['anim'] or c['anim'] in idx)]          # las de un juego que esta copia no tiene, no
+        juntas = {}
         for c in cat:
-            if c['k'] not in idx or c['anim'] and c['anim'] not in idx: continue          # de un juego que esta copia no tiene
+            if c['anim']: juntas.setdefault((c['anim'], c['letra']), {}).setdefault(c['k'], c)
+        for c in cat:
             quien = M[c['letra']][0]; nom = c['nombre'] or '%08x' % c['k']
+            if c['anim'] and len(juntas[c['anim'], c['letra']]) > 1:          # las camaras de una misma animacion (c01, c02...) van en un solo momento
+                l = sorted(juntas[c['anim'], c['letra']].values(), key=lambda x: (x['nombre'] or '').lower())[:3]; a = rb3_pak.RANURA_DE[c['letra']]
+                if c is not l[0]: continue
+                poner('solo', (quien, J(c['juego']), 'Con cámara animada'), '%s  ·  %.1f s  ·  %d cámaras' % (UI.nombre_anim(c['anim']), c['seg'], len(l)), 'camlib:%s' % ','.join(str(x['k']) for x in l),
+                      ('MOMENTO de %s con sus %d cámaras: ' % (quien.lower(), len(l))) + ', '.join('%s = Moment%02d' % (x['nombre'] or 'cámara %d' % (j + 1), a + j + 1) for j, x in enumerate(l)) + '. Se ven en ese orden; en la fila de cámaras elegís cuál y cuándo.')
+                continue
             if c['anim']:
                 txt = 'CÁMARA + ANIMACIÓN: durante %.1f s el %s deja su animación y hace «%s», filmado por esta cámara.' % (c['seg'], quien.lower(), UI.nombre_anim(c['anim']))
                 if c['letra'] == 'v': txt = txt.replace('el cantante deja su animación', 'quien canta deja su animación')
@@ -936,7 +1015,7 @@ class Editor(QtWidgets.QDialog):
     def camara_de_biblioteca(self, k, t, letra_f=None):
         """El bloque que queda en la linea de tiempo al soltar esa camara en t. La vista previa usa este mismo, asi no puede mostrar otra cosa."""
         import camaras, struct
-        data = self.lib.read(k)
+        ks = [int(x) for x in str(k).split(',')]; k = ks[0]; data = self.lib.read(k)
         if data is None: return None
         dur = int(struct.unpack_from('>f', data, 0x28)[0] * 1000); largo = min(max(dur, 300), 8000)
         p = {'dx': 0.0, 'dy': 0.0, 'dz': 0.0, 'rx': 0.0, 'ry': 0.0, 'rz': 0.0, 'fov': 1.0, 'base': k}
@@ -945,7 +1024,13 @@ class Editor(QtWidgets.QDialog):
             if camaras.necesita_espejo(UI.nombre_anim(k), letra_f): p['espejo'] = True
         cl = rb3_pak.clip_de_camara(self.plan, k, letra_f)
         if cl: largo = min(largo, cl['frames'] * 1000 // 60)                # mas largo que su animacion no se ve: el juego corta ahi
-        return [int(t), int(largo), UI.nombre_anim(k), camaras.ajustar(data, espejo=p.get('espejo', False)), p]
+        for otra in ks[1:]:          # las otras camaras de la misma animacion
+            d2 = self.lib.read(otra)
+            if d2 is None: continue
+            q = {**{x: y for x, y in p.items() if x not in ('tomas', 'espejo', 'letra')}, 'base': otra}
+            if letra_f and camaras.necesita_espejo(UI.nombre_anim(otra), letra_f): q['espejo'] = True
+            p.setdefault('tomas', []).append(dict(q, ska=camaras.ajustar(d2, espejo=q.get('espejo', False))))
+        return [int(t), int(largo), UI.nombre_anim(cl['anim'] if cl and len(ks) > 1 else k), camaras.ajustar(data, espejo=p.get('espejo', False)), p]
 
     def previsualizar(self, it, _=None):
         """Un clic en la biblioteca muestra que hace: el musico se mueve, la camara encuadra, la luz se prende."""
@@ -967,7 +1052,7 @@ class Editor(QtWidgets.QDialog):
                 if dura: txt = 'Dura %s. %s' % (segundos(dura), txt)
             elif d[0] == 'luz': self.prev_luz = LUZ.valor(int(d[1]), 4000)
             elif d[0] == 'camlib':
-                cp = self.camara_de_biblioteca(int(d[1]), self.linea.play, d[2] if len(d) > 2 else None)
+                cp = self.camara_de_biblioteca(d[1], self.linea.play, d[2] if len(d) > 2 else None)
                 if cp is None: txt = 'No encuentro el archivo de esa cámara (carpeta de juegos originales).'
                 else:
                     self.prev_lib = (cp, self.prev_t)
@@ -1275,9 +1360,9 @@ class Editor(QtWidgets.QDialog):
             self.plan['cortes'].append([t, largo, n])
         elif d[0] == 'luz': self.plan['luces'].append([t, LUZ.valor(int(d[1]))])
         elif d[0] == 'camlib':
-            cp = self.camara_de_biblioteca(int(d[1]), t, d[2] if len(d) > 2 else None)
+            cp = self.camara_de_biblioteca(d[1], t, d[2] if len(d) > 2 else None)
             if cp is None: QtWidgets.QMessageBox.information(self, 'Editor', 'No encuentro el archivo de esa cámara (carpeta de juegos originales).'); self.hist.pop(); return
-            self.plan.setdefault('cam_propias', []).append(cp); self.plan['cortes'] += [list(e[:3]) for e in rb3_pak.tomas_de_clips(self.plan) if e[3] == len(self.plan['cam_propias']) - 1]          # el clip, y en la fila de camaras el corte que lo muestra
+            self.plan.setdefault('cam_propias', []).append(cp); self.plan['cortes'] += [list(e[:3]) for e in rb3_pak.reparto_de_clips(rb3_pak.tomas_de_clips(self.plan)) if e[3] == len(self.plan['cam_propias']) - 1]          # el clip, y en la fila de camaras el corte que lo muestra
         elif d[0] == 'mom':
             m = self.momento(int(d[1])); self.plan['momentos'].append([t, int(round((m['fin'] - m['ini']) * 1000 / 60.0)), int(d[1])])
         else: self.plan['loops'].append([t, self.rol_de_loop(int(d[1]), fila), int(d[2]), int(d[3])])
@@ -1477,11 +1562,15 @@ class Editor(QtWidgets.QDialog):
         from camaras_ui import CamaraPropiaDialog
         lista = self.plan.setdefault('cam_propias', [])
         if i is None or not 0 <= i < len(lista): return
-        previo = lista[i]
+        bloque = lista[i]; previo = (rb3_pak.camaras_de_cp(bloque) + [bloque])[t]
+        if len(previo) < 5: previo = list(previo) + [{}]
         dlg = CamaraPropiaDialog(self, previo)
         if dlg.exec() != QtWidgets.QDialog.Accepted: return
         nombre, ska, params, dur = dlg.resultado(); self.push()
-        previo[2:] = [nombre, ska, params]
+        viejos = {k: v for k, v in previo[4].items() if k not in ('cam_desde',)}
+        if t == 0: bloque[2:] = [nombre, ska, {**viejos, **params}]
+        else:
+            tomas = list(bloque[4]['tomas']); tomas[t - 1] = dict({k: v for k, v in viejos.items() if k not in ('clip', 'letra', 'desde')}, **params, ska=ska); bloque[4] = dict(bloque[4], tomas=tomas)
         self.ordenar(); self.linea.update()
 
     def auto_clips(self):
@@ -1678,7 +1767,7 @@ class Editor(QtWidgets.QDialog):
             elif c[2] in self.MOM_CAM_TXT: txt += ' · OJO: acá no corre un momento con esa cámara, en el juego no se ve'
             elif hay: txt += ' · cae en un momento: con clic derecho podés usar una cámara del momento'
             self.info_sel.setText(txt)
-        elif s[0] == 'cp': c = self.plan['cam_propias'][s[1]]; self.info_sel.setText('Clip con cámara: %s · inicio %.2f s · largo %.2f s · su cámara se elige en la fila de cámaras' % (NES.etiqueta_raw(c[2]), c[0] / 1000, c[1] / 1000))
+        elif s[0] == 'cp': c = self.plan['cam_propias'][s[1]]; self.info_sel.setText('Clip con cámara: %s · inicio %.2f s · largo %.2f s · su cámara se elige en la fila de cámaras' % (NES.etiqueta_raw(c[2]), c[0] / 1000, c[1] / 1000) + (' · arranca en el cuadro %d de su animación' % round(rb3_pak.desde_de(c) * self.CUADROS_S / 1000.0) if rb3_pak.desde_de(c) else ''))
         elif s[0] == 'lw': t, v = self.plan['luces'][s[1]]; self.info_sel.setText('Luz: %s (nota %d) · inicio %.2f s · duración %d ms' % (LUZ.nombre((v >> 16) & 0xff), (v >> 16) & 0xff, t / 1000.0, v & 0xffff))
         else:
             x = self.plan['loops'][s[1]]; txt = 'Animación: %s · inicio %.2f s' % (NES.nombre_vis(x[2]), x[0] / 1000)

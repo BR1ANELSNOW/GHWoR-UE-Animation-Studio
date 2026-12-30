@@ -31,7 +31,8 @@ Con <b>Ctrl + rueda del mouse</b> acercás o alejás la línea de tiempo.</p>
     ('Que los músicos se muevan', '04_animaciones', '''<p>Las filas <b>Guitarrista, Bajista y Vocalista</b> tienen las <b>animaciones</b>: cómo se mueve cada uno.</p>
 <ul><li>En la Biblioteca abrí <b>Loops</b>: se repiten hasta el siguiente (vienen de GH5, World Tour, Rock Band 3 y otros). Un clic la muestra; arrastrala a la fila del músico.</li>
 <li>El bloque dice cuánto dura; estiralo o recortalo del borde.</li>
-<li>Los <b>Momentos</b> se hacen una sola vez y después el músico sigue con su loop. <b>Momentos por músico</b> son de uno solo; en <b>Momentos de banda</b> se mueven juntos (se acercan, saltan). Van en la fila Momentos.</li></ul>
+<li>Los <b>Momentos</b> se hacen una sola vez y después el músico sigue con su loop. <b>Momentos por músico</b> son de uno solo; en <b>Momentos de banda</b> se mueven juntos (se acercan, saltan). Van en la fila Momentos, y los que tienen varias cámaras las traen todas juntas.</li>
+<li>Con <b>clic derecho</b> sobre un bloque, <b>Elegir el cuadro inicial…</b> hace que arranque por la mitad de su animación.</li></ul>
 <p>Si no ponés nada, el juego usa sus movimientos de siempre.</p>'''),
     ('Letras 3D y efectos', '05_letras', '''<p>Pestaña <b>✨ Letras y efectos</b>: <b>1</b> elegí qué poner y escribí el texto, <b>2</b> apretá <b>Poner en el cabezal</b>.
 <b>3</b> Aparece un bloque amarillo en la fila «Letras y efectos 3D»: arrastralo para cambiar cuándo sale; Supr lo borra.</p>

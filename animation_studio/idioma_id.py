@@ -1,5 +1,14 @@
 """Traduccion al indonesio (Bahasa Indonesia) de la interfaz del Studio (claves = textos en espanol del codigo). Lo que falta aca se muestra en ingles."""
 TEXTOS = {
+    'Elegir el cuadro inicial…': 'Pilih frame awal…',
+    'Cuadro inicial': 'Frame awal',
+    'En qué cuadro de la animación arranca este bloque. La vista muestra ese cuadro.': 'Frame animasi tempat blok ini dimulai. Pratinjau menampilkan frame itu.',
+    'Editar la cámara %d…': 'Edit kamera %d…',
+    '%s  ·  %.1f s  ·  %d cámaras': '%s  ·  %.1f dtk  ·  %d kamera',
+    'MOMENTO de %s con sus %d cámaras: %s. Se ven en ese orden; en la fila de cámaras elegís cuál y cuándo.': 'MOMEN %s dengan %d kameranya: %s. Tampil sesuai urutan itu; di baris kamera kamu memilih yang mana dan kapan.',
+    'Trae %d cámara(s) propia(s), que se ven en ese orden. %s': 'Membawa %d kamera sendiri, tampil sesuai urutan itu. %s',
+    'Trae %d cámara(s) propia(s), que se ven en ese orden.': 'Membawa %d kamera sendiri, tampil sesuai urutan itu.',
+    'Clip con cámara: %s · inicio %.2f s · largo %.2f s · su cámara se elige en la fila de cámaras · arranca en el cuadro %d de su animación': 'Klip dengan kamera: %s · mulai %.2f s · panjang %.2f s · kameranya dipilih di baris kamera · dimulai di frame %d animasinya',
     'Cámaras de momentos y clips': 'Kamera momen dan klip',
     'Cantante o banda': 'Vokalis atau band',
     'Con cámara animada': 'Dengan kamera beranimasi',

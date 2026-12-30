@@ -738,7 +738,7 @@ class Escena:
         import rb3_pak, linea_juego
         pl = self.ed.plan
         firma = hash(repr((pl['cortes'], pl.get('momentos'), pl.get('luces'), pl.get('forzar_camaras', False),
-                           [(c[0], c[1], id(c[3])) for c in pl.get('cam_propias', [])],
+                           [(c[0], c[1], id(c[3]), rb3_pak.desde_de(c), len(rb3_pak.camaras_de_cp(c))) for c in pl.get('cam_propias', [])],
                            [x[:4] for x in pl['loops']] if pl.get('cam_propias') else None, pl.get('escenas'))))
         if getattr(self, '_firma_linea', None) != firma:
             cortes, mom = rb3_pak.camaras_del_plan(pl)
@@ -768,10 +768,11 @@ class Escena:
         self.__dict__.setdefault('_momento_de', {})[letra] = None
         ev = self.en_escena(letra)
         if ev: self._momento_de[letra] = {'roles': {letra: ev[0]}, 'clase': ev[3]}; return ev[0], ev[1], False
+        import rb3_pak
         pl = getattr(ed, 'prev_lib', None)
         if pl:
             cl, ska, frames, _ = self.cuerpo_de(pl[0])
-            if cl and cl['letra'] == letra: return cl['anim'], ((time.time() - pl[1]) * core.FPS) % max(1, frames), False
+            if cl and cl['letra'] == letra: return cl['anim'], rb3_pak.desde_de(pl[0]) * core.FPS / 1000.0 + ((time.time() - pl[1]) * core.FPS) % max(1, frames), False
             return None
         pv = getattr(ed, 'prev', None)
         if pv:
@@ -786,9 +787,9 @@ class Escena:
             if x[0] <= t < x[0] + x[1]:
                 m = ed.momento(x[2])
                 if m and letra in m['roles']:
-                    desde = 0          # 24-11: el recorte de momentos no se exporta (el juego hace el momento entero), la vista tampoco lo aplica
+                    desde = rb3_pak.desde_mom(x)
                     f = m['ini'] + (desde + t - x[0]) / 1000.0 * core.FPS * m.get('tf', 1)
-                    if (f <= m['fin'] if len(x) <= 3 else t < x[0] + rb3_pak.tramo_momento(x)): cand.append((x[0], m['roles'][letra], f, m))
+                    if f <= m['fin']: cand.append((x[0], m['roles'][letra], f, m))
         for x in ed.plan.get('loops', []):                                  # pedazo elegido de una animacion: pisa al loop mientras dura
             pz = rb3_pak.pedazo(x)
             if pz and x[1] == rol and x[0] <= t < x[0] + pz[1]: cand.append((x[0], self.version(rol, x[2], x[3]), (pz[0] + t - x[0]) / 1000.0 * core.FPS, None))
@@ -796,7 +797,7 @@ class Escena:
             if not cp[0] <= t < cp[0] + cp[1] + 1000: continue
             cl, ska, frames, _ = self.cuerpo_de(cp)
             f = (t - cp[0]) / 1000.0 * core.FPS
-            if cl and cl['letra'] == letra and f < frames: cand.append((cp[0], cl['anim'], f, None))
+            if cl and cl['letra'] == letra and f < frames: cand.append((cp[0], cl['anim'], f + rb3_pak.desde_de(cp) * core.FPS / 1000.0, None))
         if not cand: return None
         _, k, f, m = max(cand, key=lambda c: c[0])
         self._momento_de[letra] = m
@@ -874,15 +875,15 @@ class Escena:
             if not m: continue
             notas = rb3_pak.notas_de_clase(m['clase'])
             if tr.nota in notas and any(int(c[0]) == tr.corte and c[2] == tr.nota for c in ed.plan.get('cortes', [])):      # elegida con un corte
-                return (tr.ini, tr.largo, tr.nota, mm[2], notas.index(tr.nota), len(notas), m['ini'] + (linea_juego.tiempo_camara(ed.linea.play) - mm[0]) / 1000.0 * core.FPS * m.get('tf', 1))
+                return (tr.ini, tr.largo, tr.nota, mm[2], notas.index(tr.nota), len(notas), m['ini'] + (linea_juego.tiempo_camara(ed.linea.play) - mm[0] + rb3_pak.desde_mom(mm)) / 1000.0 * core.FPS * m.get('tf', 1))
             ent = rb3_pak.entradas_de(mm)
             for j, (a, l, n) in enumerate(ent):
-                if a <= tr.corte < a + l and n == tr.nota: return (a, l, n, mm[2], j, len(ent), m['ini'] + (linea_juego.tiempo_camara(ed.linea.play) - mm[0]) / 1000.0 * core.FPS * m.get('tf', 1))
+                if a <= tr.corte < a + l and n == tr.nota: return (a, l, n, mm[2], j, len(ent), m['ini'] + (linea_juego.tiempo_camara(ed.linea.play) - mm[0] + rb3_pak.desde_mom(mm)) / 1000.0 * core.FPS * m.get('tf', 1))
         return None
 
     def camara_propia(self):
         """((posicion, giro, fov), aviso) de la camara con animacion que se ve ahora; None si no hay. Anclada a la marca de su musico, con el giro de la sala."""
-        import camara_real as CR, linea_juego
+        import camara_real as CR, linea_juego, rb3_pak
         ed = self.ed; D = CR.datos()
         if not D: return None
         if getattr(ed, 'prev_cam', None) is not None or getattr(ed, 'prev', None) or getattr(ed, 'prev_mom', None): return None
@@ -905,7 +906,8 @@ class Escena:
                 cl, ska, frames, motivo = self.cuerpo_de(c)
                 if ska is None: continue
                 f = ((time.time() - pl[1]) * core.FPS) % max(1, frames) if pl else (linea_juego.tiempo_camara(ed.linea.play) - c[0]) / 1000.0 * core.FPS
-                f = min(f, frames - 1)
+                f = min(f, frames - 1); todas = rb3_pak.skas_de(ed.plan, c)
+                ska = todas[min(len(todas) - 1, int(f * len(todas) / max(1, frames)))][1] if pl else rb3_pak.ska_de_nota(ed.plan, c, tr.nota) or ska          # en la vista previa se ven todas, en orden
                 cache = self.__dict__.setdefault('_cache_ska', {})
                 if id(ska) not in cache: cache[id(ska)] = (ska, core.Clip.from_ska(ska))
                 pos = D['actores'].get(cl['letra']) or D['actores'].get('v')

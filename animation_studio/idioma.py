@@ -28,6 +28,14 @@ def guardar(cod):
 
 
 TEXTOS = {
+    'Elegir el cuadro inicial…': 'Choose the start frame…',
+    'Cuadro inicial': 'Start frame',
+    'En qué cuadro de la animación arranca este bloque. La vista muestra ese cuadro.': 'The frame of the animation where this block starts. The preview shows that frame.',
+    'Editar la cámara %d…': 'Edit camera %d…',
+    '%s  ·  %.1f s  ·  %d cámaras': '%s  ·  %.1f s  ·  %d cameras',
+    'MOMENTO de %s con sus %d cámaras: %s. Se ven en ese orden; en la fila de cámaras elegís cuál y cuándo.': '%s MOMENT with its %d cameras: %s. They show in that order; in the camera row you choose which one and when.',
+    'Trae %d cámara(s) propia(s), que se ven en ese orden. %s': 'It brings %d camera(s) of its own, shown in that order. %s',
+    'Clip con cámara: %s · inicio %.2f s · largo %.2f s · su cámara se elige en la fila de cámaras · arranca en el cuadro %d de su animación': 'Clip with camera: %s · start %.2f s · length %.2f s · its camera is chosen in the camera row · starts at frame %d of its animation',
     'Cámaras de momentos y clips': 'Moment and clip cameras',
     'Cantante o banda': 'Vocalist or band',
     'Con cámara animada': 'With animated camera',

@@ -12,6 +12,8 @@ Preparado para Ultimate Edition 2.5.0: usa también las cámaras, los loops y la
 
 Las cámaras de los momentos se eligen con cortes, como en Guitar Hero Metallica: Moment01 a 03 son las del cantante o la banda, 04 a 06 las del guitarrista y 07 a 09 las del bajista. Muestran el clip que esté corriendo en ese instante, así que con dos clips a la vez podés pasar de uno al otro.
 
+Cada animación trae juntas todas sus cámaras (por ejemplo `s_american_01`: la c01 en Moment01 y la c02 en Moment02). Con clic derecho > **Elegir el cuadro inicial…** un clip, un momento o un loop puede arrancar por la mitad de su animación.
+
 FFmpeg ya viene adentro: no hay que instalar nada. El Studio no trae archivos de los juegos: ver [LEEME_DATOS_DEL_JUEGO.md](animation_studio/LEEME_DATOS_DEL_JUEGO.md).
 
 Para animar en Blender (4.2 o más nuevo, no viene incluido) instalá el complemento `GHWoR_Blender.zip`. Ver [cómo se usa](wor_addon/README.md).

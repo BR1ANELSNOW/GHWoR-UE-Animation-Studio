@@ -509,7 +509,29 @@ def fijar_cortes(plan, paso=0.25):
         return plan, 0
 
 
+def desde_de(cp):
+    """Milisegundos de la animacion que un clip de camara se saltea al empezar (arranca por la mitad)."""
+    return max(0, int((cp[4].get('desde') or 0) if len(cp) > 4 and isinstance(cp[4], dict) else 0))
+
+
+def camaras_de_cp(cp):
+    """Las camaras del clip, cada una con forma de bloque: la suya y las otras de la misma animacion (c01 = Moment01, c02 = Moment02...)."""
+    p = cp[4] if len(cp) > 4 and isinstance(cp[4], dict) else {}
+    out = [cp]
+    for x in (p.get('tomas') or [])[:2]: out.append([cp[0], cp[1], cp[2], x.get('ska'), {**{k: p[k] for k in ('clip', 'letra', 'desde') if k in p}, **{k: v for k, v in x.items() if k != 'ska'}}])
+    return out
+
+
 def camara_para_exportar(plan, cp):
+    """La animacion de camara tal como viaja: si el clip arranca por la mitad, la camara tambien."""
+    p = cp[4] if len(cp) > 4 and isinstance(cp[4], dict) else {}; d = desde_de(cp)
+    if not d: return _camara_entera(plan, cp)
+    import camaras as CM
+    if p.get('base') is None: return CM.cortar(CM.reparar(cp[3]), max(0, d - int(p.get('cam_desde') or 0)) / 1000.0)          # la de un pak reabierto ya venia cortada
+    return CM.cortar(_camara_entera(plan, [cp[0], cp[1] + d] + list(cp[2:])), d / 1000.0)
+
+
+def _camara_entera(plan, cp):
     """La animacion de camara que viaja en el pak. Si el bloque usa solo un tramo de una camara larga (camaras de cancion entera de otros juegos),
     se rehace desde la original recortada al largo del bloque: sin la bandera de tiempos largos y mucho mas chica."""
     try:
@@ -526,22 +548,45 @@ def camara_para_exportar(plan, cp):
 
 
 _TOMAS = {}
+def _clave_toma(plan, cp):
+    par = cp[4] if len(cp) > 4 and isinstance(cp[4], dict) else {}
+    return (id(cp[3]), cp[0], cp[1], cp[2], repr({k: [(id(x.get('ska')), {q: w for q, w in x.items() if q != 'ska'}) for x in v] if k == 'tomas' else v for k, v in par.items() if k != 'clip_ska'}), hash(tuple(tuple(x[:4]) for x in plan['loops'])))
+
+
 def toma_de(plan, cp):
     """(cuerpo, ska, cuadros, motivo) de un clip de camara, tal como se exporta. Guardado: se pide en cada cuadro."""
-    par = cp[4] if len(cp) > 4 and isinstance(cp[4], dict) else {}
-    ck = (id(cp[3]), cp[0], cp[1], cp[2], repr({k: v for k, v in par.items() if k != 'clip_ska'}), hash(tuple(tuple(x[:4]) for x in plan['loops'])))
+    ck = _clave_toma(plan, cp)
     if ck not in _TOMAS:
         if len(_TOMAS) >= 512: _TOMAS.clear()
-        cl = cuerpo_de_toma(plan, cp); _TOMAS[ck] = (cl,) + tuple(toma_exportable(plan, cp, cl)) + (cp[3],)      # se guarda cp[3] para que su id no se reuse
+        cl = cuerpo_de_toma(plan, cp); suyas = camaras_de_cp(cp); r = [toma_exportable(plan, c, cl) for c in suyas]; skas = [(j, x[0]) for j, x in enumerate(r) if x[0] is not None]
+        _TOMAS[ck] = (cl, skas[0][1] if skas else None, r[0][1], None if skas else r[0][2], skas, [c[3] for c in suyas])      # se guardan los .ska para que sus id no se reusen
     return _TOMAS[ck][:4]
 
 
+def skas_de(plan, cp):
+    """[(numero de camara dentro del clip, ska)] de las que se pueden llevar al juego."""
+    toma_de(plan, cp); return _TOMAS[_clave_toma(plan, cp)][4]
+
+
+def ska_de_nota(plan, cp, nota):
+    """La camara de ese clip que elige la nota."""
+    cl = toma_de(plan, cp)[0]; return next((s for j, s in skas_de(plan, cp) if cl and nota_de_ranura(RANURA_DE[cl['letra']] + j) == nota), None)
+
+
 def tomas_de_clips(plan):
-    """[(inicio, largo, nota, indice en cam_propias)] de los clips de camara que llevan su camara al juego."""
+    """[(inicio, largo, nota, indice en cam_propias)] de los clips que llevan camara al juego: una entrada por camara, cada una con el largo del clip."""
     out = []
     for i, cp in enumerate(plan.get('cam_propias', [])):
         cl, ska, frames, _ = toma_de(plan, cp)
-        if ska is not None: out.append((int(cp[0]), min(int(cp[1]), max(1, frames * 1000 // 60)), nota_de_letra(cl['letra']), i))
+        for j, _s in skas_de(plan, cp) if ska is not None else (): out.append((int(cp[0]), min(int(cp[1]), max(1, frames * 1000 // 60)), nota_de_ranura(RANURA_DE[cl['letra']] + j), i))
+    return out
+
+
+def reparto_de_clips(propias):
+    """[(inicio, largo, nota, indice del clip, numero de toma, total)]: el largo de cada clip repartido entre sus camaras, como en los momentos."""
+    de = {}; out = []
+    for e in propias: de.setdefault(e[3], []).append(e)
+    for i, l in de.items(): out += [e + (i, j, len(l)) for j, e in enumerate(entradas_camara(l[0][0], l[0][1], [x[2] for x in l]) if len(l) > 1 else [tuple(l[0][:3])])]
     return out
 
 
@@ -555,7 +600,7 @@ def toma_exportable(plan, cp, cuerpo):
     """SKA, cuadros y motivo de descarte compartidos por la vista y el exportador."""
     if cuerpo is None:
         return None, 0, 'cam_sin_cuerpo_omitidas'
-    frames = min(cuerpo['frames'], max(2, -int(-cp[1] * 60 // 1000)))      # hacia arriba: si no, el clip termina un cuadro antes que su bloque
+    frames = max(2, min(cuerpo['frames'] - desde_de(cp) * 60 // 1000, max(2, -int(-cp[1] * 60 // 1000))))      # hacia arriba: si no, el clip termina un cuadro antes que su bloque
     if cp[3] is None:
         return None, frames, None
     ska = camara_para_exportar(plan, cp)
@@ -564,16 +609,16 @@ def toma_exportable(plan, cp, cuerpo):
     return ska, frames, None
 
 
-def clase_clip(sid, i, clip, k_cam, frames_cam):
-    """(id de clase, clase en formato WoR, ventana en cuadros): un evento de cuerpo para el musico + la camara."""
+def clase_clip(sid, i, clip, k_cams, frames_cam):
+    """(id de clase, clase en formato WoR, ventana en cuadros): un evento de cuerpo para el musico + sus camaras [(numero, clave)]."""
     from camaras import T_INT, T_KEY, T_STR, T_STRUCT, T_ARRAY, OUT_EVENTS, OUT_CAMS, OUT_EXTRA, CAM_INDICE, CAM_NOMBRE, CAM_KEY
     letra = clip['letra']; fin = max(2, min(clip['frames'], frames_cam)); cid = key('%s_clipcam_%d' % (sid, i)); c = CONST_ROL[letra]
     ma = ((campos_de_clip(clip['anim'])) if letra in 'gb' else None) or (c, c, 0x0203b372, 0x0203b372, 0x0203b372)          # las que sueltan el instrumento (aplausos) van con sus propias manos
     ev = ('struct', 256, [(T_KEY, 0xa1dc81f9, ROL_DE_LETRA[letra]), (T_STR, 0x3b8011e6, NOMBRE_ROL[letra]), (T_KEY, 0x98549ba4, clip['anim']),
                           (T_INT, 0x289bdeeb, 1), (T_INT, 0x39e03f6d, fin), (T_INT, 0xdd8d1e1f, 1),
                           *[(T_KEY, j, v) for j, v in zip(CAMPOS_MANOS, ma)]], 0)
-    cam = ('struct', 256, [(T_INT, CAM_INDICE, RANURA_DE[letra]), (T_STR, CAM_NOMBRE, NOMBRE_CAM[letra]), (T_KEY, CAM_KEY, k_cam)], 0)
-    clase = ('struct', 256, [(T_ARRAY, OUT_EVENTS, ('array', T_STRUCT, [ev], None, 0)), (T_ARRAY, OUT_CAMS, ('array', T_STRUCT, [cam], None, 0)), (T_ARRAY, OUT_EXTRA, ('array', 65536, [], 0, 0))], 0)
+    cams = [('struct', 256, [(T_INT, CAM_INDICE, RANURA_DE[letra] + j), (T_STR, CAM_NOMBRE, NOMBRE_CAM[letra]), (T_KEY, CAM_KEY, k)], 0) for j, k in k_cams]
+    clase = ('struct', 256, [(T_ARRAY, OUT_EVENTS, ('array', T_STRUCT, [ev], None, 0)), (T_ARRAY, OUT_CAMS, ('array', T_STRUCT, cams, None, 0)), (T_ARRAY, OUT_EXTRA, ('array', 65536, [], 0, 0))], 0)
     return cid, clase, fin
 
 
@@ -670,7 +715,12 @@ def tramo_momento(mm):
     if False and len(mm) > 3:                                         # (24-11: recorte de momentos desactivado, el momento va entero)
         tope = max((m.get('dura_roles') or {}).values() or [int(mm[1])]) - int(mm[3])
         return max(1, min(int(mm[1]), int(tope)))
-    return max(1, min(int(mm[1]), int(m.get('principal') or mm[1])))
+    return max(1, min(int(mm[1]), int(m.get('principal') or mm[1] + desde_mom(mm)) - desde_mom(mm)))
+
+
+def desde_mom(mm):
+    """Milisegundos del momento que se saltean al empezar."""
+    return max(0, int(mm[3])) if len(mm) > 3 else 0
 
 
 STARTFRAME, ENDFRAME, CHARACTERS, COMMANDS, CTIME = 0x289bdeeb, 0x39e03f6d, 0xc5d6bef1, 0x65c1ecd3, 0x906b67ba
@@ -756,6 +806,55 @@ def una_pasada(plan):
     return out
 
 
+def clase_desde(sid, clase, desde, cuadros, por_s=60):
+    """(clase, {clave nueva: clave de la animacion}) para un clip que arranca `desde` ms adentro y dura `cuadros`. El juego solo hace las animaciones
+    sueltas desde el cuadro 0, asi que las del cuerpo y las de camara viajan cortadas (skas_cortadas) y la clase arranca en 0. por_s = cuadros por segundo de la clase."""
+    import copy
+    c = copy.deepcopy(clase); claves = {}; ini = 0
+    def otra(k): n = key('%s_corte_%08x_%d' % (sid, k & 0xffffffff, desde)); claves[n] = k & 0xffffffff; return n
+    for t_, i, v in c[2]:
+        if i == CHARACTERS and isinstance(v, tuple):
+            for e in v[2]: e[2][:] = [(tt, ii, otra(x) if ii == 0x98549ba4 else 0 if ii == STARTFRAME else cuadros if ii == ENDFRAME else x) for tt, ii, x in e[2]]
+        elif i in [l for l, _ in LISTAS_CAMARAS] and isinstance(v, tuple):
+            for e in v[2] or []: e[2][:] = [(tt, ii, otra(x) if ii == 0x98549ba4 else x) for tt, ii, x in e[2]]
+        elif i == COMMANDS and isinstance(v, tuple):
+            for e in v[2] or []:
+                if isinstance(e, tuple): e[2][:] = [(tt, ii, max(0, int(x) - int(desde)) if ii == CTIME else x) for tt, ii, x in e[2]]
+    return c, claves
+
+
+def ska_desde(ska, cuadro):
+    """Una animacion (de cuerpo o de camara) a partir de ese cuadro (60 por segundo)."""
+    import ska_wt2wor as SK
+    a = SK.parse(ska)
+    if a.duration <= 0: return ska                                       # una pose quieta
+    if a.bones <= 3:
+        import camaras as CM; return CM.cortar(ska, cuadro / 60.0)
+    return cortar_ska(ska, cuadro, int(round(a.duration * 60)))
+
+
+ANOTADO = '_estudio'          # lista propia dentro del pak de la cancion: que se corto y de donde, para reabrirla igual (el juego no la usa)
+
+
+def anotar(sid, nombre2, notas):
+    """notas: [(clase, desde en ms, id del momento, [(clave nueva, clave original)])] y [('cam', clave, camara de la biblioteca, espejada)]."""
+    out = []
+    for n in notas:
+        l = [1, n[1], n[2], int(n[3])] if n[0] == 'cam' else [2, n[0], int(n[1]), n[2]] + [x for par in n[3] for x in par]
+        out += [len(l)] + [int(x) & 0xffffffff for x in l]
+    return (2100224, key(sid + ANOTADO), nombre2, ('array', 65792, out, None, 0), False)
+
+
+def leer_anotado(lista):
+    """({clase: (desde, id del momento, {clave nueva: original})}, {camara: (camara de la biblioteca, espejada)})."""
+    cortes, cams = {}, {}; q = 0; l = [int(x) & 0xffffffff for x in lista or []]
+    while q < len(l):
+        x = l[q + 1:q + 1 + l[q]]; q += 1 + l[q]
+        if x[:1] == [1]: cams[x[1]] = (x[2], bool(x[3]))
+        elif x[:1] == [2]: cortes[x[1]] = (x[2], x[3], dict(zip(x[4::2], x[5::2])))
+    return cortes, cams
+
+
 def cortar_ska(ska, desde, cuadros):
     """Los `cuadros` cuadros de una .ska de WoR a partir de `desde`, como animacion nueva que empieza en 0. El juego no hace nada con una clase
     de un solo musico que arranca en un cuadro distinto de 0 (medido el 18-12), asi que el tramo tiene que viajar cortado."""
@@ -807,7 +906,7 @@ def retomas(pedazos, clips, momentos_plan):
             continue
         for e in next((v[2] for _, i, v in m['clase'][2] if i == CHARACTERS), ()):
             r = {i: v for _, i, v in e[2]}.get(0xa1dc81f9, 0) & 0xffffffff
-            if r in nl: ev.setdefault(r, []).append((int(mm[0]), int(mm[0]) + int((m['fin'] - m['ini']) * 1000 / 60), ('m', e, m['ini'])))
+            if r in nl: ev.setdefault(r, []).append((int(mm[0]), int(mm[0]) + int((m['fin'] - m['ini']) * 1000 / 60) - desde_mom(mm), ('m', e, m['ini'] + desde_mom(mm) * 60 // 1000)))
     out = []
     for rol, l in ev.items():
         l.sort(key=lambda q: q[0]); hechos = set()
@@ -834,7 +933,7 @@ def retomas(pedazos, clips, momentos_plan):
 
 def pedazo(x):
     """(desde, largo) en ms si la animacion x de la linea es un pedazo elegido por el usuario, o None (loop que el juego repite)."""
-    return (0, int(x[4])) if len(x) > 5 and isinstance(x[4], int) and x[4] > 0 else None          # 24-11: sin recorte del inicio (no anda en el juego)          # 6 campos: los planes viejos traen un largo suelto en x[4] que nunca llego al juego
+    return (max(0, int(x[5] or 0)), int(x[4])) if len(x) > 5 and isinstance(x[4], int) and x[4] > 0 else None          # 6 campos: los planes viejos traen un largo suelto en x[4] que nunca llego al juego
 
 
 def momento_tapado(mm, plan):
@@ -899,10 +998,10 @@ def capas_camaras(plan, comunes, sacadas, propias_cam):
     entre las del usuario y entre momentos, la que empieza mas a la derecha queda arriba.
     Lo de abajo solo se ve donde no lo tapa nada posterior; un momento sigue con sus camaras cuando termina lo que le pusiste encima.
     (cortes comunes, elegidas, [(inicio, largo, nota, indice del momento o -1 - indice del clip, toma, total)])"""
-    mc = momentos(); items = []
+    mc = momentos(); items = []; inicio_cp = {e[3]: int(e[0]) for e in propias_cam}
     for c in comunes: items.append(((int(c[0]), 1), 'c', tuple(c)))
     for e in sacadas: items.append(((int(e[0]), 2), 's', tuple(e)))
-    for e in propias_cam: items.append(((int(e[0]), 1), 'm', tuple(e[:3]) + (-1 - e[3], 0, 1)))
+    for e in reparto_de_clips(propias_cam): items.append(((inicio_cp[e[3]], 1), 'm', tuple(e[:3]) + (-1 - e[3],) + tuple(e[4:])))
     for k, mm in enumerate(plan.get('momentos', [])):
         if 0 <= mm[2] < len(mc):
             ent = entradas_de(mm)
@@ -972,7 +1071,7 @@ def huecos_del_plan(plan):
 
 def cortes_fijados(plan, propias):
     """Los cortes que fijar_cortes volvio clip: el original (por si la toma no se puede llevar) y encima el que elige la camara de ese clip."""
-    de = {e[3]: e for e in propias}; out = []
+    de = {e[3]: e for e in reversed(propias)}; out = []
     for i, cp in enumerate(plan.get('cam_propias', [])):
         par = cp[4] if len(cp) > 4 and isinstance(cp[4], dict) else {}
         if 'corte_original' in par: out += [tuple(par['corte_original'])] + ([de[i][:3]] if i in de else [])
@@ -982,7 +1081,12 @@ def cortes_fijados(plan, propias):
 def actualizar_plan(plan):
     """Un plan de antes del 30-12 (sin 'camaras_v'): sus cortes elegian la camara de un momento con el numero viejo y el clip de camara mandaba sin corte.
     Queda igual a la vista: los numeros nuevos y, por cada clip, el corte que elige su camara."""
-    if plan.get('camaras_v'): return
+    if (plan.get('camaras_v') or 0) < 3:                                 # hasta la version 2 el inicio recortado no llegaba al juego: queda como se veia
+        for x in plan.get('loops') or []:
+            if len(x) > 5 and isinstance(x, list): x[5] = 0
+        for x in plan.get('momentos') or []:
+            if len(x) > 3 and isinstance(x, list): del x[3:]
+    if plan.get('camaras_v'): plan['camaras_v'] = CAMARAS_V; return
     mc = momentos()
     for c in plan.get('cortes') or []:
         mm = max((m for m in plan.get('momentos') or [] if 0 <= m[2] < len(mc) and m[0] <= c[0] < m[0] + tramo_momento(m) and c[2] in mc[m[2]].get('notas_de_antes', ())), key=lambda m: m[0], default=None)
@@ -990,7 +1094,7 @@ def actualizar_plan(plan):
     plan['cortes'] = sorted(list(plan.get('cortes') or []) + [list(e[:3]) for e in tomas_de_clips(plan)], key=lambda c: c[0]); plan['camaras_v'] = CAMARAS_V
 
 
-CAMARAS_V = 2
+CAMARAS_V = 3
 
 
 def camaras_del_plan(plan):
@@ -1096,15 +1200,25 @@ def _construir(info, plantilla, sid=None, plan=None, tol=3):
         t, r, a, b_ = _x[:4]
         ev_items.append(('struct', 256, [(65792, TIME, int(t)), (68864, KIND, 0x0da14a2e),
                                          (68096, 0x7031f10c, ('struct', 256, [(68864, 0xa1dc81f9, r), (68864, 0xaa721f56, a), (68864, 0xb58b7593, b_), (65792, 0x3f52d9c3, 0)], 0))], 0))
-    clases = []; retoma_clips = []
+    clases = []; retoma_clips = []; anotadas = []; cortadas = {}
     import camaras as CM
+    def cortar(cid, clase, desde, cuadros, mid=0, vel=1.0):
+        """La clase de un clip que arranca por la mitad; sus animaciones cortadas se agregan al final."""
+        cl_, claves = clase_desde(sid, clase, desde, cuadros); ini = next((x for t_, i_, v_ in clase[2] if i_ == CHARACTERS for e_ in v_[2] for tt, ii, x in e_[2] if ii == STARTFRAME), 0) if mid else 0
+        for n, k_ in claves.items(): cortadas[n] = (k_, ini + int(round(desde * 60 * vel / 1000.0)))
+        anotadas.append((cid, desde, mid, list(claves.items()))); return cl_
     for i, (cp, cl, ska, frames) in enumerate(exportadas):
         if not cl:
             continue
-        k = key('%s_cam_%d' % (sid, i))
-        if ska is not None:
-            extra_rows.append(([key('.ska'), 0, 0, S, k, k, 0, 0], ska))
-        cid, clase, fin = clase_clip(sid, i, cl, k, frames); retoma_clips.append((int(cp[0]), fin, cl['letra']))
+        ks = []
+        for j, s_ in skas_de(plan, cp):
+            k = key('%s_cam_%d' % (sid, i) if j == 0 else '%s_cam_%d_%d' % (sid, i, j)); ks.append((j, k)); extra_rows.append(([key('.ska'), 0, 0, S, k, k, 0, 0], s_))
+            pj = camaras_de_cp(cp)[j]; pj = pj[4] if len(pj) > 4 and isinstance(pj[4], dict) else {}
+            if pj.get('base') is not None and not any(pj.get(q) for q in ('dx', 'dy', 'dz', 'rx', 'ry', 'rz')) and pj.get('fov', 1.0) == 1.0: anotadas.append(('cam', k, pj['base'], bool(pj.get('espejo'))))
+        cid, clase, fin = clase_clip(sid, i, cl, ks, frames); retoma_clips.append((int(cp[0]), fin, cl['letra']))
+        if desde_de(cp):                                             # el cuerpo se corta; las camaras ya vienen cortadas de toma_de
+            solo_cuerpo = cortar(cid, clase_sin_camaras(clase), desde_de(cp), fin)
+            clase = (clase[0], clase[1], [(t_, q_, next((v2 for _, q2, v2 in solo_cuerpo[2] if q2 == q_), v_)) for t_, q_, v_ in clase[2]]) + tuple(clase[3:])
         if ska is None or -1 - i not in a_la_vista:          # sin toma a la vista: el juego la usaria por su cuenta
             clase = clase_sin_camaras(clase)
         clases.append((2099712, cid, nombre2, clase, False))
@@ -1114,7 +1228,11 @@ def _construir(info, plantilla, sid=None, plan=None, tol=3):
         # como las de los momentos de banda (video 23:45: g_orbitstrum y B_Jam2Crowd01 no se movian en el juego)
         if not any(e[4] == cl['anim'] for e, d_ in extra_rows):
             lib_ = biblioteca(plan); ska_ = ska_de_biblioteca(lib_, cl['anim'], tol) if lib_.available() else None
-            if ska_ is None and len(cp) > 4: ska_ = cp[4].get('clip_ska')
+            if ska_ is None and len(cp) > 4:
+                ska_ = cp[4].get('clip_ska')
+                if ska_ is not None and cp[4].get('clip_ska_desde'):          # vino ya cortada en el pak que se reabrio
+                    n_ = key('%s_corte_%08x_%d' % (sid, cl['anim'], desde_de(cp)))
+                    if n_ in cortadas: cortadas[n_] = (cl['anim'], max(0, (desde_de(cp) - int(cp[4]['clip_ska_desde'])) * 60 // 1000))
             if ska_ is None:
                 raise ValueError('Falta la animación %08x del clip de cámara «%s».' % (cl['anim'], cp[2]))
             extra_rows.append(([key('.ska'), 0, 0, S, cl['anim'], cl['anim'], 0, 0], ska_))
@@ -1140,6 +1258,9 @@ def _construir(info, plantilla, sid=None, plan=None, tol=3):
         if m.get('falta'): est['momentos_sin_archivo'] += 1; continue          # de un juego que el usuario no tiene
         # 24-11: el recorte de momentos no anda en el juego; a pedido del usuario el momento sale entero (START/END del catalogo)
         cid = key('%s_momento_%d' % (sid, i)); cl = m['clase'] if next(j for j, x in enumerate(plan['momentos']) if x is mm) in a_la_vista else clase_sin_camaras(m['clase'])
+        if desde_mom(mm):
+            por_s = 30 if m.get('estudio') else 60; ini_ = 0; fin_ = max(1, int(round(min(largo, (m['fin'] - m['ini']) * 1000 / 60.0 / m.get('tf', 1) - desde_mom(mm)) * por_s / 1000.0)))
+            cl = cortar(cid, cl, desde_mom(mm), fin_, m.get('id') or 0, m.get('tf', 1))
         clases.append((2099712, cid, nombre2, cl, False))
         ev_items.append(('struct', 256, [(CM.T_INT, TIME, int(t0)), (CM.T_KEY, KIND, CM.BODY),
                                          (CM.T_STRUCT, 0x7031f10c, ('struct', 256, [(CM.T_KEY, CM.CLIPKEY, cid), (CM.T_INT, CM.START, ini_), (CM.T_INT, CM.END, fin_)], 0))], 0))
@@ -1166,7 +1287,9 @@ def _construir(info, plantilla, sid=None, plan=None, tol=3):
         ska = ska_de_biblioteca(lib, k, tol) if lib.available() else None
         if ska is not None: extra_rows.append(([key('.ska'), 0, 0, S, k, k, 0, 0], ska)); ya.add(k)
     for i, x in enumerate(sorted(pedazos, key=lambda q: q[0])):          # el pedazo de animacion que eligio el usuario; despues sigue su loop
-        desde, largo = pedazo(x); cid = key('%s_pedazo_%d' % (sid, i)); clases.append((2099712, cid, nombre2, clase_pedazo(x[1], x[2], desde, largo), False))
+        desde, largo = pedazo(x); cid = key('%s_pedazo_%d' % (sid, i)); cl = clase_pedazo(x[1], x[2], 0, largo)
+        if desde: cl = cortar(cid, cl, desde, max(1, int(round(largo * 60 / 1000.0)))); desde = 0
+        clases.append((2099712, cid, nombre2, cl, False))
         s0 = int(round(desde * 60 / 1000.0)); ev_items.append(('struct', 256, [(CM.T_INT, TIME, int(x[0])), (CM.T_KEY, KIND, CM.BODY),
                                          (CM.T_STRUCT, 0x7031f10c, ('struct', 256, [(CM.T_KEY, CM.CLIPKEY, cid), (CM.T_INT, CM.START, s0), (CM.T_INT, CM.END, s0 + max(1, int(round(largo * 60 / 1000.0))))], 0))], 0))
     ret = retomas(pedazos, retoma_clips, plan.get('momentos', [])); est['retomas'] = len(ret)
@@ -1184,6 +1307,16 @@ def _construir(info, plantilla, sid=None, plan=None, tol=3):
         cid = key('%s_retoma_%d' % (sid, i)); clases.append((2099712, cid, nombre2, clase, False))
         ev_items.append(('struct', 256, [(CM.T_INT, TIME, t), (CM.T_KEY, KIND, CM.BODY),
                                          (CM.T_STRUCT, 0x7031f10c, ('struct', 256, [(CM.T_KEY, CM.CLIPKEY, cid), (CM.T_INT, CM.START, s0), (CM.T_INT, CM.END, s0 + max(1, int(round(largo * 60 / 1000.0))))], 0))], 0))
+    for n_, (k, cuadro) in sorted(cortadas.items()):                    # las animaciones de los clips que arrancan por la mitad
+        if lib is None:
+            import core; lib = core.Library(plan.get('root'))
+        ska = next((d_ for e_, d_ in extra_rows if (e_[4] & 0xffffffff) == k), None) or (ska_de_biblioteca(lib, k, tol) if lib.available() else None)
+        if ska is None: raise ValueError('Falta la animación %s de un clip que arranca por la mitad.' % (nombres_anim().get(k) or '%08x' % k))
+        extra_rows.append(([key('.ska'), 0, 0, S, n_, n_, 0, 0], ska_desde(ska, cuadro)))
+    if cortadas:                                                        # las enteras que ya no usa nadie no viajan
+        usan = {x & 0xffffffff for c_ in clases for _, q_, v_ in c_[3][2] if isinstance(v_, tuple) for e_ in v_[2] or [] if isinstance(e_, tuple) for _, i_, x in e_[2] if i_ == 0x98549ba4} | {int(q) & 0xffffffff for x in loops_final for q in x[2:4]}
+        extra_rows = [r for r in extra_rows if (r[0][4] & 0xffffffff) in usan or (r[0][4] & 0xffffffff) not in {k for k, _ in cortadas.values()}]
+    if anotadas: clases.append(anotar(sid, nombre2, anotadas))
     for i, (t0, ska) in enumerate([] if of else plan['face']):
         k = key('%s_face_%d' % (sid, i)); extra_rows.append(([key('.ska'), 0, 0, S, k, k, 0, 0], ska))
         ev_items.append(('struct', 256, [(65792, TIME, int(t0)), (68864, KIND, 0x7166b360),

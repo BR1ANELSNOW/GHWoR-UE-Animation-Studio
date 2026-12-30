@@ -87,6 +87,35 @@ def _recortar(a, hasta):
     return a
 
 
+def cortar(data, desde):
+    """La camara a partir de `desde` segundos, como animacion nueva que empieza en 0 (para el clip que arranca por la mitad)."""
+    F = int(round(desde * 60))
+    if data is None or F <= 0: return data
+    a = S.parse(data); F = min(F, max(0, int(round(a.duration * 60)) - 2)); desde = F / 60.0
+    def giro(p, q, u):
+        p, q = np.asarray(core.decode_q(p), float), np.asarray(core.decode_q(q), float)
+        if float(np.dot(p, q)) < 0: q = -q
+        r = p + (q - p) * u; return core.encode_q(r / np.linalg.norm(r))
+    def lugar(p, q, u): return tuple(float(x + (y - x) * u) for x, y in zip(p, q))
+    for dic, mezcla in ((a.quats, giro), (a.trans, lugar)):
+        for b, ks in list(dic.items()):
+            if not ks: continue
+            antes = [t for t in ks if t <= F]; desp = [t for t in ks if t > F]
+            ini = ks[max(antes)] if antes else ks[min(desp)]
+            if antes and desp and max(antes) < F: t0, t1 = max(antes), min(desp); ini = mezcla(ks[t0], ks[t1], (F - t0) / float(t1 - t0))
+            dic[b] = {0: ini, **{t - F: ks[t] for t in sorted(desp)}}
+    if a.ckeys and a.ckey_raw:
+        raw = a.ckey_raw; q = 0; previo = None; sigue = []
+        for _ in range(a.ckeys):
+            t, typ = struct.unpack_from('>fI', raw, q); tam = 16 if typ == 1 else 12; e = raw[q + 4:q + tam]; q += tam
+            if t <= desde + 1e-3:
+                if typ == 1: previo = struct.pack('>f', 0.0) + e          # el zoom que tenia en ese momento
+            else: sigue.append(struct.pack('>f', t - desde) + e)
+        todas = ([previo] if previo else []) + sigue; a.ckey_raw = b''.join(todas); a.ckeys = len(todas)
+    a.duration = float(a.duration - desde); out = bytearray(S.write_wor(a, dedupe=False)); out[36:40] = data[36:40]
+    return bytes(out)
+
+
 def reparar(data):
     """Camaras exportadas antes del arreglo: cuerpo sin comprimir con las banderas comprimidas del original (el motor lo lee mal y se cuelga
     o la camara sale volando). Si no se puede leer tal cual, se prueban las banderas de camara de WoR."""

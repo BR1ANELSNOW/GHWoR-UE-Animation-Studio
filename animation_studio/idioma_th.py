@@ -1,5 +1,14 @@
 """Traduccion al tailandes de la interfaz del Studio (claves = textos en espanol del codigo). Lo que falta aca se muestra en ingles."""
 TEXTOS = {
+    'Elegir el cuadro inicial…': 'เลือกเฟรมเริ่มต้น…',
+    'Cuadro inicial': 'เฟรมเริ่มต้น',
+    'En qué cuadro de la animación arranca este bloque. La vista muestra ese cuadro.': 'เฟรมของแอนิเมชันที่บล็อกนี้เริ่ม หน้าต่างแสดงตัวอย่างจะแสดงเฟรมนั้น',
+    'Editar la cámara %d…': 'แก้ไขกล้อง %d…',
+    '%s  ·  %.1f s  ·  %d cámaras': '%s  ·  %.1f วิ  ·  %d กล้อง',
+    'MOMENTO de %s con sus %d cámaras: %s. Se ven en ese orden; en la fila de cámaras elegís cuál y cuándo.': 'โมเมนต์ของ %s พร้อมกล้อง %d ตัว: %s แสดงตามลำดับนั้น เลือกกล้องและเวลาได้ในแถวกล้อง',
+    'Trae %d cámara(s) propia(s), que se ven en ese orden. %s': 'มีกล้องของตัวเอง %d ตัว แสดงตามลำดับนั้น %s',
+    'Trae %d cámara(s) propia(s), que se ven en ese orden.': 'มีกล้องของตัวเอง %d ตัว แสดงตามลำดับนั้น',
+    'Clip con cámara: %s · inicio %.2f s · largo %.2f s · su cámara se elige en la fila de cámaras · arranca en el cuadro %d de su animación': 'คลิปพร้อมกล้อง: %s · เริ่ม %.2f วิ · ยาว %.2f วิ · เลือกกล้องได้ในแถวกล้อง · เริ่มที่เฟรม %d ของแอนิเมชัน',
     'Cámaras de momentos y clips': 'กล้องของโมเมนต์และคลิป',
     'Cantante o banda': 'นักร้องหรือวง',
     'Con cámara animada': 'พร้อมกล้องเคลื่อนไหว',

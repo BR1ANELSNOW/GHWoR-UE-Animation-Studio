@@ -86,7 +86,7 @@ def leer(carpeta, plantilla, temp):
     for ln in fila_qs[2:].decode('utf-16-le', errors='replace').splitlines():
         if len(ln) > 10 and ln[8:10] == ' "': qs[int(ln[:8], 16)] = ln[10:].rstrip('"') if ln.endswith('"') else ln[10:]
     # qb 1: notas de bateria animada y luces
-    est = {}; luces = []; clases = {}; eventos = []
+    est = {}; luces = []; clases = {}; eventos = []; cortadas = {}; de_biblioteca = {}
     for qb in qbs:
         h, ss = qbfile.read(qb)
         for t, iid, fid, v, linked in ss:
@@ -94,6 +94,7 @@ def leer(carpeta, plantilla, temp):
             elif iid == key(sid + '_anim_notes') and v[2]: x = [U(a) for a in v[2]]; est['anim_notes'] = [tuple(x[i:i + 2]) for i in range(0, len(x) - 1, 2)]
             elif iid == key(sid + '_lightshow_notes') and v[2]: x = [U(a) for a in v[2]]; luces = [[x[i], x[i + 1]] for i in range(0, len(x) - 1, 2)]
             elif iid == key(sid + '_scriptevents') and v[2]: eventos = v[2]
+            elif iid == key(sid + rb3_pak.ANOTADO): cortadas, de_biblioteca = rb3_pak.leer_anotado(v[2])
             elif isinstance(v, tuple) and v and v[0] == 'struct': clases[U(iid)] = v
     est.setdefault('drums_notes', [])
     est['anim_notes'], est['traste_deducido'] = rb3_chart.completar_traste(secs, est.get('anim_notes', ()))          # los customs viejos salian sin ellas
@@ -151,17 +152,28 @@ def leer(carpeta, plantilla, temp):
                     dur = max(1, (frames * 1000 + 59) // 60)
                     toma = skas[kc] if cams_ else None
                     etiqueta = 'Cámara con animación' if cams_ else 'Animación sin cámara'
-                    params = {'clip': dict(letra=letra, anim=ak, frames=frames)}
+                    corte = cortadas.get(U(p[CM.CLIPKEY])); de = corte[0] if corte else 0; ak0 = corte[2].get(ak, ak) if corte else ak          # arrancaba por la mitad
+                    params = {'clip': dict(letra=letra, anim=ak0, frames=frames + de * 60 // 1000)}
                     if ak in skas:
                         params['clip_ska'] = skas[ak]
+                    if de: params['desde'] = de; params['clip_ska_desde'] = de
+                    def suya(c_):
+                        k_ = U(c_.get(0x98549ba4, 0)); usadas.add(k_)
+                        if k_ in de_biblioteca: b_, e_ = de_biblioteca[k_]; return skas.get(k_), dict({'base': b_, 'dx': 0.0, 'dy': 0.0, 'dz': 0.0, 'rx': 0.0, 'ry': 0.0, 'rz': 0.0, 'fov': 1.0}, **({'espejo': True} if e_ else {}))
+                        return skas.get(k_), ({'cam_desde': de} if de else {})
+                    if cams_:
+                        params.update(suya(cams_[0])[1]); otras = [suya(c_) for c_ in cams_[1:]]
+                        if otras: params['tomas'] = [dict(x_, ska=s_) for s_, x_ in otras if s_ is not None]
                     propias[i] = [t0, dur, '%s %d' % (etiqueta, i + 1), toma, params]
-                    if cams_: sonaron.append((t0, t0 + dur, rb3_pak.notas_de_clase(cl), [rb3_pak.nota_de_letra(letra)], True, i))
+                    if cams_: sonaron.append((t0, t0 + dur, rb3_pak.notas_de_clase(cl), rb3_pak.notas_de_clase(cl) if len(cams_) > 1 else [rb3_pak.nota_de_letra(letra)], True, i))
         elif kind == CM.BODY and U(p.get(CM.CLIPKEY, 0)) in mom_ids:
             cl = clases.get(U(p[CM.CLIPKEY])); roles = {}
             if cl:
                 for e_ in campos_de(cl).get(0xc5d6bef1, ('array', 0, []))[2]:
                     q_ = campos_de(e_)
                     if 0xa1dc81f9 in q_ and 0x98549ba4 in q_: roles[U(q_[0xa1dc81f9])] = U(q_[0x98549ba4])
+            corte = cortadas.get(U(p[CM.CLIPKEY]))
+            if corte: usadas.update(corte[2]); roles = {r: corte[2].get(k, k) for r, k in roles.items()}
             letra = {0x3ac1877c: 'g', 0x6e965b60: 'b', 0xc2a28080: 'v', 0x4570735d: 'd'}
             crudas = rb3_pak.notas_de_clase(cl) if cl else []; cl = rb3_pak.con_ranuras(cl, [letra[r] for r in roles if r in letra]) if cl else cl          # los de versiones viejas traen otras ranuras
             sig_ = tuple(sorted((letra[r], k) for r, k in roles.items() if r in letra)); n_ = firma.get(sig_)
@@ -170,10 +182,11 @@ def leer(carpeta, plantilla, temp):
             exactos = [n for n, m in enumerate(catalogo) if cl is not None and (m['clase'] == cl or sin_cam[n] == cl)]
             exactos = [n for n in exactos if catalogo[n]['ini'] == p.get(CM.START, 1) and catalogo[n]['fin'] == p.get(CM.END, 1)] or exactos
             if exactos: n_ = exactos[0]
+            if corte: n_ = next((n for n, m in enumerate(catalogo) if corte[1] and m.get('id') == corte[1]), n_)
             if n_ is not None:
                 m_ = catalogo[n_]; usadas.update(m_['skas']); mm_ = [t0, int(round((p.get(CM.END, 1) - p.get(CM.START, 1)) * 1000 / 60.0)), n_]
-                if m_.get('estudio'): mm_[1] = int(round(m_['fin'] * 1000 / 60.0))
-                elif p.get(CM.START, 1) != m_['ini'] or p.get(CM.END, 1) != m_['fin']: mm_.append(int(round((p.get(CM.START, 1) - m_['ini']) * 1000 / 60.0)))          # pedazo elegido
+                if corte: mm_[1] = int(round(p.get(CM.END, 1) * 1000 / (30.0 if m_.get('estudio') else 60.0))); mm_.append(corte[0])          # arrancaba por la mitad
+                elif m_.get('estudio'): mm_[1] = int(round(m_['fin'] * 1000 / 60.0))
                 momentos.append(mm_)
                 if crudas: sonaron.append((t0, t0 + rb3_pak.tramo_momento(mm_), crudas, rb3_pak.notas_de_clase(m_['clase']), False, len(momentos) - 1))
         elif kind == CM.BODY and U(p.get(CM.CLIPKEY, 0)) in retoma_ids: pass          # las calcula el export (rb3_pak.retomas)
@@ -183,8 +196,9 @@ def leer(carpeta, plantilla, temp):
                 for e_ in campos_de(cl).get(0xc5d6bef1, ('array', 0, []))[2]:
                     q_ = campos_de(e_)
                     if 0xa1dc81f9 in q_ and 0x98549ba4 in q_:
-                        s_, f_ = p.get(CM.START, 0), p.get(CM.END, 0)
-                        loops.append([t0, U(q_[0xa1dc81f9]), U(q_[0x98549ba4]), U(q_[0x98549ba4]), max(1, int(round((f_ - s_) * 1000 / 60.0))), int(round(s_ * 1000 / 60.0))])
+                        s_, f_ = p.get(CM.START, 0), p.get(CM.END, 0); corte = cortadas.get(U(p[CM.CLIPKEY])); ka = U(q_[0x98549ba4])
+                        if corte: usadas.add(ka); ka = corte[2].get(ka, ka)
+                        loops.append([t0, U(q_[0xa1dc81f9]), ka, ka, max(1, int(round((f_ - s_) * 1000 / 60.0))), corte[0] if corte else 0])
         else: base.append(st)
     ska_extra = [(kk, d) for kk, d in skas.items() if kk not in usadas and kk not in tramo_ids and U(kk) not in esc_skas]
     en_escena = [(a_, z_) for a_, z_, b_ in escenas_video.ventanas({'escenas': escenas}) if b_[2] in escenas_video.CON_CLIPS]
@@ -195,7 +209,9 @@ def leer(carpeta, plantilla, temp):
         traducidas.append(tuple(e))
         if x: de_quien[tuple(e)] = x
     cam_momento = traducidas
-    largo_clip = {e[0]: e[1] for e, x in de_quien.items() if x[4] and x[0] == e[0]}
+    largo_clip = {}
+    for e, x in de_quien.items():
+        if x[4]: largo_clip[x[0]] = max(largo_clip.get(x[0], 0), e[0] + e[1] - x[0])
     for pr in propias.values():          # el largo exacto sale del .perf: el redondeo a cuadros corria el corte siguiente
         if pr[3] is not None and pr[0] in largo_clip and abs(pr[1] - largo_clip[pr[0]]) <= 34: pr[1] = largo_clip[pr[0]]
     cortes += [list(e) for e, x in de_quien.items() if x[4]]          # las de los clips van siempre como corte
