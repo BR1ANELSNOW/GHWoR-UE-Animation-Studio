@@ -1,5 +1,16 @@
 """Traduccion al indonesio (Bahasa Indonesia) de la interfaz del Studio (claves = textos en espanol del codigo). Lo que falta aca se muestra en ingles."""
 TEXTOS = {
+    'Volviste a importar esta canción y pasé tu edición a la nueva. No encontré lugar para %d clip(s): revisalos.': 'Lagu ini diimpor ulang dan suntinganmu dipindahkan ke yang baru. Tidak ada tempat untuk %d klip: silakan periksa.',
+    'Loops (se repiten)': 'Loop (berulang)',
+    'Loops': 'Loop',
+    'Momentos por músico': 'Momen per musisi',
+    'Momentos': 'Momen',
+    'Animaciones de canciones': 'Animasi dari lagu',
+    'Momento: %s (%s) · %s · %.1f s': 'Momen: %s (%s) · %s · %.1f dtk',
+    'LOOP de %s: se repite hasta el siguiente de esa fila. No cambia la cámara.': 'LOOP %s: diulang sampai yang berikutnya di baris itu. Tidak mengubah kamera.',
+    'LOOP de %s, de World Tour: se repite hasta el siguiente de esa fila y viaja adentro de la canción. No cambia la cámara.': 'LOOP %s, dari World Tour: diulang sampai yang berikutnya di baris itu dan ikut di dalam lagu. Tidak mengubah kamera.',
+    'LOOP de %s, de Rock Band 3: se repite hasta el siguiente de esa fila y viaja adentro de la canción. No cambia la cámara.': 'LOOP %s, dari Rock Band 3: diulang sampai yang berikutnya di baris itu dan ikut di dalam lagu. Tidak mengubah kamera.',
+    'MOMENTO de %s: hace este clip una sola vez, durante %.1f s, y después sigue con su loop. %s': 'MOMEN %s: melakukan klip ini sekali, selama %.1f dtk, lalu kembali ke loop. %s',
     'Abriendo la vista 3D…': 'Membuka tampilan 3D…', 'No se pudieron leer los personajes del juego:': 'Karakter gim tidak dapat dibaca:',
     'La vista 3D no pudo dibujar el escenario:\n%s': 'Tampilan 3D tidak dapat menggambar panggung:\n%s',
     'Guitarrista y bajista': 'Gitaris dan bassis', 'guitarrista y bajista': 'gitaris dan bassis',
@@ -308,6 +319,9 @@ TEXTOS.update({
 })
 
 PALABRAS = {
+    'Loops (se repiten)': 'Loop (berulang)',
+    'Momentos por músico': 'Momen per musisi',
+    'Animaciones de canciones': 'Animasi dari lagu',
     'Cámaras con animación': 'Kamera beranimasi', 'Momentos de banda': 'Momen band', 'Luces y efectos': 'Lampu dan efek', 'Animaciones': 'Animasi',
     'Cámaras': 'Kamera', 'Cámara': 'Kamera', 'cámara': 'kamera', 'cámaras': 'kamera', 'Animación': 'Animasi', 'animación': 'animasi', 'animaciones': 'animasi',
     'Guitarrista': 'Gitaris', 'guitarrista': 'gitaris', 'Bajista': 'Bassis', 'bajista': 'bassis', 'Cantante': 'Penyanyi', 'cantante': 'penyanyi',

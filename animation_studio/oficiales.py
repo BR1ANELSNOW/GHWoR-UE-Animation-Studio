@@ -233,9 +233,9 @@ def entrada(st, clase, nombre, cams, largo_evento):
                 miembros=len(roles), dura_roles=dura, principal=largo_evento, evento=st, entradas=cams)
 
 
-def leer(raiz, sid, temp):
-    """(info, plan, sid) de una cancion oficial, para el editor."""
-    raiz = str(raiz); sid = sid.lower(); f = pak_de(raiz, sid)
+def leer(raiz, sid, temp, archivo=None):
+    """(info, plan, sid) de una cancion oficial, para el editor. archivo: otro pak de esa misma cancion (el original guardado)."""
+    raiz = str(raiz); sid = sid.lower(); f = archivo or pak_de(raiz, sid)
     if f is None: raise ValueError('La canción «%s» no está en la copia del juego (%s).' % (sid, raiz))
     imp = de_importada(f); ficha = next((x for x in (listar_importadas() if imp else listar(raiz)) if x['id'] == sid), dict(id=sid, titulo=sid, artista='', anio='', duracion=0))
     rows = rb3_pak.filas(plano(f.read_bytes())); skas = {U(e[4]): d for e, d in rows if e[0] == SKA}
@@ -486,6 +486,50 @@ def guardar_edicion(plan):
     escribir(archivo_edicion(plan['oficial']['id']), pickle.dumps({'n0': len(catalogo_fijo()), 'plan': {k: plan.get(k) for k in GUARDA}}, protocol=4))
 
 
+def _de_antes(plan):
+    """El plan de la cancion sobre la que se edito, si el launcher la volvio a importar despues (Ultimate Edition 2.5 lo ofrece al apretar Jugar) y
+    ahora es otra; None si sigue siendo la misma."""
+    of = plan['oficial']; v = pak_importada(of['id']) if of.get('importada') else None
+    if v is None or not _guardada(v).is_file() or _editada(v) or _firma(_guardada(v)) == _firma(v): return None
+    import tempfile
+    try:
+        with tempfile.TemporaryDirectory(dir=carpeta_propia.DATOS) as t: return leer(of['raiz'], of['id'], t, _guardada(v))[1]
+    finally: poner(plan)
+
+
+def pasar_edicion(plan, mio, vieja, cerca=60):
+    """Pasa lo editado (mio) de la cancion vieja a la que se acaba de importar (plan): lo que el usuario no toco queda como viene en la nueva, lo que saco
+    se saca y lo que puso se pone. Los clips se buscan en la nueva por su lugar en la cancion o sus animaciones, porque su numero y su nombre cambian."""
+    n0 = len(catalogo_fijo()); vf, nf = vieja['oficial']['fichas'], plan['oficial']['fichas']; perdidos = 0
+    def quien(x, fichas): return ''.join(sorted(fichas[x[2] - n0]['roles'])) if x[2] >= n0 else x[2]
+    def clip_nuevo(i):
+        for m in vieja['momentos']:
+            if m[2] == i:
+                j = next((x[2] for x in plan['momentos'] if abs(x[0] - m[0]) <= cerca and quien(x, nf) == quien(m, vf)), None)
+                if j is not None: return j
+        a = vf[i - n0]
+        return next((n0 + j for j, b in enumerate(nf) if b['roles'] == a['roles'] and (b['ini'], b['fin']) == (a['ini'], a['fin'])), None)
+    def cambios(k):
+        a, b = [list(x) for x in vieja.get(k) or []], [list(x) for x in mio.get(k) or []]
+        return [x for x in a if x not in b], [x for x in b if x not in a]
+    suelta = {'momentos': lambda x, fs: quien(x, fs), 'loops': lambda x, fs: x[1], 'cortes': lambda x, fs: x[2], 'luces': lambda x, fs: 0}
+    for k, que in suelta.items():
+        if mio.get(k) is None: continue
+        saco, puso = cambios(k); quedan = [list(x) for x in plan[k]]
+        for x in saco:
+            j = min((i for i, y in enumerate(quedan) if abs(y[0] - x[0]) <= cerca and que(y, nf) == que(x, vf)), key=lambda i: abs(quedan[i][0] - x[0]), default=None)
+            if j is not None: del quedan[j]
+        for x in puso:
+            if k == 'momentos' and x[2] >= n0:
+                j = clip_nuevo(x[2]) if x[2] - n0 < len(vf) else None
+                if j is None: perdidos += 1; continue
+                x = x[:2] + [j] + x[3:]
+            quedan.append(x)
+        mio[k] = sorted(quedan, key=lambda x: x[0])
+    if repr(mio.get('secs')) == vieja['oficial']['secs']: mio['secs'] = None          # el chart no se toco: el de la nueva
+    if perdidos: plan['clips_sin_lugar'] = perdidos
+
+
 def seguir_edicion(plan):
     """Pone en el plan lo que se exporto la ultima vez. False si no hay."""
     import pickle
@@ -494,6 +538,8 @@ def seguir_edicion(plan):
     d = pickle.loads(f.read_bytes()); corre = len(catalogo_fijo()) - d['n0']          # el catalogo pudo crecer con otra version del Studio
     for m in d['plan'].get('momentos') or []:
         if m[2] >= d['n0']: m[2] += corre
+    vieja = _de_antes(plan)
+    if vieja is not None: pasar_edicion(plan, d['plan'], vieja)
     for k, v in d['plan'].items():
         if v is not None: plan[k] = v
     return True

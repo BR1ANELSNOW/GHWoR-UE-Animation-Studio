@@ -2,7 +2,7 @@
 
 Editor de canciones, cámaras, animaciones, luces y lipsync para **GHWoR: Ultimate Edition** en Windows.
 
-Preparado para Ultimate Edition 2.4.0: usa también las cámaras, los loops y las animaciones de las canciones importadas desde los otros Guitar Hero. Si las importaste con una versión anterior, volvé a importarlas desde DLC > Importar.
+Preparado para Ultimate Edition 2.5.0: usa también las cámaras, los loops y las animaciones de las canciones importadas desde los otros Guitar Hero. Si las importaste con una versión anterior, volvé a importarlas desde DLC > Importar. Si habías editado alguna y el launcher la vuelve a convertir, abrila y elegí «Seguir con mi versión»: tu edición pasa a la canción nueva.
 
 ## Usarlo
 
@@ -25,6 +25,10 @@ El resultado queda en `..\Programa`. `ffmpeg.exe` pesa más de lo que acepta Git
 - `animation_studio\`: el código del Studio (arranca con `python app.py`).
 - `tools\qbc\`: fuente del compilador de scripts (licencia MIT).
 - `wor_addon\`: fuente del complemento para Blender; `python wor_addon/package.py` arma `GHWoR_Blender.zip`.
+
+## Agradecimientos
+
+A [AkibaKomori50](https://github.com/AkibaKomori50), por probar el Studio, encontrar errores y proponer mejoras: gracias a sus aportes aparecen los personajes en las instalaciones limpias y los loops y los momentos de cada músico tienen su propia categoría.
 
 ## Licencias
 

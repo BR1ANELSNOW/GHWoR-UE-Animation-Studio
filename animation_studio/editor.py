@@ -34,7 +34,7 @@ CAM_COLORES = {8: '#e8a33d', 13: '#d9534f', 18: '#5bc0de', 23: '#9b6bd1', 28: '#
 ROLES = [('guitarrista', 0x3ac1877c, '#e8a33d'), ('bajista', 0x6e965b60, '#5bc0de'), ('cantante', 0xc2a28080, '#d9534f')]
 LANE_COL = ['#3cc850', '#e63c3c', '#f0d232', '#3c78f0', '#fa9628']
 FILAS = [('Audio (Canción)', 'wav', 54), ('Secciones', 'sec', 22), ('Cámaras (Dirección)', 'cam', 40), ('Guitarrista (Animación)', 'lg', 40), ('Bajista (Animación)', 'lb', 40),
-         ('Vocalista (Animación)', 'lv', 40), ('Momentos de banda', 'mom', 40), ('Escenas de video', 'esc', 36), ('Letras y efectos 3D', 'efx', 36), ('Lipsync (cara)', 'face', 24), ('Luces WoR', 'lw', 32), ('Guitarra (chart)', 'g', 58), ('Bajo (chart)', 'b', 58),
+         ('Vocalista (Animación)', 'lv', 40), ('Momentos', 'mom', 40), ('Escenas de video', 'esc', 36), ('Letras y efectos 3D', 'efx', 36), ('Lipsync (cara)', 'face', 24), ('Luces WoR', 'lw', 32), ('Guitarra (chart)', 'g', 58), ('Bajo (chart)', 'b', 58),
          ('Batería (chart)', 'd', 70), ('Voz (chart)', 'v', 58), ('Luces RB3 (referencia)', 'luz', 26)]
 COL_FILA = {'wav': '#f08a2e', 'cam': '#3b82f6', 'lg': '#e8a33d', 'lb': '#2bb6a3', 'lv': '#9b6bd1', 'mom': '#ef476f', 'esc': '#a78bfa', 'efx': '#f7b538', 'lw': '#27d3c3', 'face': '#7894c8', 'sec': '#ffbe3c'}
 NOTAS_LUZ = [58, 57, 82, 83, 81, 40, 78, 75, 94, 95, 77, 97, 96, 92, 93, 76, 91, 90, 23, 27]
@@ -369,7 +369,7 @@ class Linea(QtWidgets.QWidget):
             if x > self.width() or x + w < self.cab: continue
             if clave == 'cam': n = self.ed.plan['cortes'][i][2]; col = color_cam(n); txt = self.ed.MOM_CAM_TXT.get(n) or nombre_toma(n, str(n))
             elif clave == 'cp': col = QtGui.QColor('#ff6ad5'); c_ = self.ed.plan['cam_propias'][i]; txt = ('clip de cámara: ' if len(c_) > 4 and isinstance(c_[4], dict) and (c_[4].get('clip') or c_[4].get('base')) else 'cámara propia: ') + c_[2]
-            elif clave == 'mom': m = self.ed.momento(self.ed.plan['momentos'][i][2]); col = QtGui.QColor(COL_FILA['mom']); txt = '%s · %s' % (m['nombre'], self.ed.quienes(m)) if m else 'momento'
+            elif clave == 'mom': m = self.ed.momento(self.ed.plan['momentos'][i][2]); col = QtGui.QColor(UI.MUSICO[next(iter(m['roles']))][1] if m and len(m['roles']) == 1 else COL_FILA['mom']); txt = '%s · %s' % (m['nombre'], self.ed.quienes(m)) if m else 'momento'          # el de un solo musico, con su color
             elif clave == 'esc': col = QtGui.QColor(COL_FILA['esc']); txt = self.ed.texto_escena(self.ed.plan['escenas'][i])
             elif clave == 'efx':
                 import efectos_escena as EE_; col = QtGui.QColor(COL_FILA['efx']); txt = EE_.texto_de(self.ed.plan['efectos'][i]).rsplit('  ·  ', 1)[0]
@@ -793,7 +793,8 @@ class Editor(QtWidgets.QDialog):
         threading.Thread(target=animaciones_estudio.preparar, daemon=True, name='gestos').start(); self.refrescar()
 
     def llenar_biblioteca(self):
-        """Cinco categorias y, dentro de cada una, por juego y por musico. Las camaras salen del catalogo probado (mk_catalogo.py)."""
+        """Por categoria: los loops (se repiten hasta el siguiente) van aparte de los momentos (se hacen una vez), y estos, separados en los de un musico
+        y los de banda. Dentro de cada una, por juego y por musico. Las camaras salen del catalogo probado (mk_catalogo.py)."""
         nav = self.nav; nav.vaciar(); poner = nav.poner; J = UI.juego_corto; M = UI.MUSICO; wor = J('Warriors of Rock'); idx = self.lib.idx
         for n, nom in CAM_NOMBRES.items():
             if 'no usada' in nom or n in rb3_pak.CAMARAS_DE_RELLENO: continue
@@ -822,17 +823,17 @@ class Editor(QtWidgets.QDialog):
                 if (a, b) in vistas or UI.nombre_anim(a).lower().endswith('_male_default'): continue      # pose de reposo, no es una animacion
                 vistas.add((a, b)); origen = idx[a][0] if a in idx else 'Warriors of Rock'
                 poner('anim', (J(origen), quien), NES.nombre_vis(a), 'loop:%d:%d:%d' % (rol_, a, b),
-                      'ANIMACIÓN de %s: se repite hasta la siguiente de esa fila. No cambia la cámara.' % quien.lower() + (elige if rol == self.ROL_G else ''))
-            for rol_, (k, nombre, origen, seg, tam) in [(rol, x) for x in wt.get(rol, ())] + ([(self.ROL_B, x) for x in wt.get(self.ROL_B, ())] if rol == self.ROL_G else []):
+                      'LOOP de %s: se repite hasta el siguiente de esa fila. No cambia la cámara.' % quien.lower() + (elige if rol == self.ROL_G else ''))
+            for rol_, (k, nombre, de_que, seg, tam) in [(rol, x) for x in wt.get(rol, ())] + ([(self.ROL_B, x) for x in wt.get(self.ROL_B, ())] if rol == self.ROL_G else []):
                 if (k, k) in vistas or k not in idx: continue
                 vistas.add((k, k))
-                poner('anim', (J('World Tour'), quien), '%s  ·  %.0f s' % (nombre, seg), 'loop:%d:%d:%d' % (rol_, k, k),
-                      'ANIMACIÓN de %s, de World Tour: viaja adentro de la canción. No cambia la cámara.' % quien.lower() + (elige if rol == self.ROL_G else ''))
+                poner('anim', (J('World Tour'), quien) if de_que == 'loop' else (J('World Tour'), 'Animaciones de canciones', quien), '%s  ·  %.0f s' % (nombre, seg), 'loop:%d:%d:%d' % (rol_, k, k),
+                      'LOOP de %s, de World Tour: se repite hasta el siguiente de esa fila y viaja adentro de la canción. No cambia la cámara.' % quien.lower() + (elige if rol == self.ROL_G else ''))
         for letra, lista in rb3_pak.pool_rb3().items():
             rol = rb3_pak.ROL_DE_LETRA[letra]; quien = UI.GUIT_Y_BAJO if letra in 'gb' else M[letra][0]
             for k, nombre, origen, seg, tam in lista:
                 poner('anim', (J('Rock Band 3'), quien), '%s  ·  %.0f s' % (nombre, seg), 'loop:%d:%d:%d' % (rol, k, k),
-                      'ANIMACIÓN de %s, de Rock Band 3: viaja adentro de la canción. No cambia la cámara.' % quien.lower())
+                      'LOOP de %s, de Rock Band 3: se repite hasta el siguiente de esa fila y viaja adentro de la canción. No cambia la cámara.' % quien.lower())
         import mocap
         poner('anim', ('Animaciones personalizadas',), 'Importar un mocap (.bvh)…', 'mocap', 'Convierte una captura de movimiento (de un video o de un traje) en animación de músico. Doble clic para elegir el archivo.')
         for k, (nombre, seg) in mocap.lista().items():
@@ -840,11 +841,11 @@ class Editor(QtWidgets.QDialog):
                 poner('anim', ('Animaciones personalizadas', quien), '%s  ·  %.1f s' % (nombre, seg), 'loop:%d:%d:%d' % (rol, k, k), 'Arrastra la animación a la línea de tiempo para usarla en la canción.' + (elige if rol == self.ROL_G else ''))
         for n, m in enumerate(rb3_pak.momentos()):
             if m.get('falta'): continue                                     # de un juego que el usuario no tiene
-            cams = len(rb3_pak.notas_de_clase(m['clase'])); seg = (m['fin'] - m['ini']) / 60.0; q = self.quienes(m)
+            cams = len(rb3_pak.notas_de_clase(m['clase'])); seg = (m['fin'] - m['ini']) / 60.0; q = self.quienes(m); uno = len(m['roles']) == 1; cat_m = 'solo' if uno else 'mom'
             if m.get('estudio'):
-                poner('anim', ('Animaciones del Estudio', m['estudio'], q), '%s  ·  %.0f s' % (m['nombre'], seg), 'mom:%d' % n, m['que_hace'] + (' Trae sus cámaras.' if cams else ' No cambia la cámara.') + ' Viaja adentro de la canción.'); continue
-            poner('mom', (J(m['juego']), q), '%s  ·  %.0f s' % (m['nombre'], seg), 'mom:%d' % n,
-                  'MOMENTO: %s hacen este clip a la vez durante %.1f s. %s' % (q, seg, ('Trae %d cámara(s) propia(s), que se ven en ese orden.' % cams) if cams else 'No cambia la cámara.')
+                poner(cat_m, (q, 'Animaciones del Estudio', m['estudio']) if uno else ('Animaciones del Estudio', m['estudio'], q), '%s  ·  %.0f s' % (m['nombre'], seg), 'mom:%d' % n, m['que_hace'] + (' Trae sus cámaras.' if cams else ' No cambia la cámara.') + ' Viaja adentro de la canción.'); continue
+            poner(cat_m, (q, J(m['juego'])) if uno else (J(m['juego']), q), '%s  ·  %.0f s' % (m['nombre'], seg), 'mom:%d' % n,
+                  ('MOMENTO de %s: hace este clip una sola vez, durante %.1f s, y después sigue con su loop. %s' if uno else 'MOMENTO: %s hacen este clip a la vez durante %.1f s. %s') % (q, seg, ('Trae %d cámara(s) propia(s), que se ven en ese orden.' % cams) if cams else 'No cambia la cámara.')
                   + ((chr(10) + 'OJO: ' + AVISO_MANO[MANO_NO_LLEGA[n]] + ' (en el juego tampoco).') if n in MANO_NO_LLEGA else ''))
         import escenas_video as EVD, app as _a
         if EVD.RAIZ is None: EVD.RAIZ = _a.cargar_ajustes().get('bh2_demo') or None
@@ -1583,7 +1584,7 @@ class Editor(QtWidgets.QDialog):
         if len(self.linea.multi) > 1: self.info_sel.setText('%d elementos seleccionados · Ctrl+C copiar · Ctrl+X cortar · Ctrl+D duplicar · Supr borrar · arrastrá para moverlos juntos' % len(self.linea.multi)); return
         if s[0] == 'mom':
             import time; m = self.plan['momentos'][s[1]]; tapado = rb3_pak.momento_tapado(m, self.plan); self.prev_mom = (m[2], time.time(), tapado)
-            c = self.momento(m[2]); txt = 'Momento de banda: %s (%s) · %s · %.1f s' % (c['nombre'], self.quienes(c), c['juego'], rb3_pak.tramo_momento(m) / 1000.0)
+            c = self.momento(m[2]); txt = ('Momento de banda: %s (%s) · %s · %.1f s' if len(c['roles']) > 1 else 'Momento: %s (%s) · %s · %.1f s') % (c['nombre'], self.quienes(c), c['juego'], rb3_pak.tramo_momento(m) / 1000.0)
             if tapado and rb3_pak.notas_de_clase(c['clase']): txt += ' · TUS CORTES TAPAN SUS CÁMARAS: clic derecho > Que lo filmen sus cámaras'
             if m[2] in MANO_NO_LLEGA: txt += ' · OJO: ' + AVISO_MANO[MANO_NO_LLEGA[m[2]]] + ' (en el juego tampoco): tapalo con una cámara o elegí otro momento'
             self.info_sel.setText(txt); return

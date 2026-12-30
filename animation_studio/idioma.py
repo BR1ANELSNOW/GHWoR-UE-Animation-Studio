@@ -28,6 +28,17 @@ def guardar(cod):
 
 
 TEXTOS = {
+    'Volviste a importar esta canción y pasé tu edición a la nueva. No encontré lugar para %d clip(s): revisalos.': 'You imported this song again and your edit was moved to the new one. No place was found for %d clip(s): please check them.',
+    'Loops (se repiten)': 'Loops (repeat)',
+    'Loops': 'Loops',
+    'Momentos por músico': 'Moments by musician',
+    'Momentos': 'Moments',
+    'Animaciones de canciones': 'Animations from songs',
+    'Momento: %s (%s) · %s · %.1f s': 'Moment: %s (%s) · %s · %.1f s',
+    'LOOP de %s: se repite hasta el siguiente de esa fila. No cambia la cámara.': '%s LOOP: repeats until the next one in that row. Does not change the camera.',
+    'LOOP de %s, de World Tour: se repite hasta el siguiente de esa fila y viaja adentro de la canción. No cambia la cámara.': '%s LOOP, from World Tour: repeats until the next one in that row and travels inside the song. Does not change the camera.',
+    'LOOP de %s, de Rock Band 3: se repite hasta el siguiente de esa fila y viaja adentro de la canción. No cambia la cámara.': '%s LOOP, from Rock Band 3: repeats until the next one in that row and travels inside the song. Does not change the camera.',
+    'MOMENTO de %s: hace este clip una sola vez, durante %.1f s, y después sigue con su loop. %s': '%s MOMENT: does this clip once, for %.1f s, and then goes back to the loop. %s',
     'Guitarrista y bajista': 'Guitarist and bassist', 'guitarrista y bajista': 'guitarist and bassist',
     'Sirve para los dos: soltala en la fila del guitarrista o en la del bajista.': 'It works for both: drop it on the guitarist row or on the bassist row.',
     'Importar de Blender': 'Import from Blender',
@@ -483,6 +494,9 @@ TEXTOS.update({
 })
 
 PALABRAS = {
+    'Loops (se repiten)': 'Loops (repeat)',
+    'Momentos por músico': 'Moments by musician',
+    'Animaciones de canciones': 'Animations from songs',
     'Cámaras con animación': 'Animated cameras', 'Momentos de banda': 'Band moments', 'Luces y efectos': 'Lights and effects', 'Animaciones': 'Animations',
     'Cámaras': 'Cameras', 'Cámara': 'Camera', 'cámara': 'camera', 'cámaras': 'cameras', 'Animación': 'Animation', 'animación': 'animation', 'animaciones': 'animations',
     'Guitarrista': 'Guitarist', 'guitarrista': 'guitarist', 'Bajista': 'Bassist', 'bajista': 'bassist', 'Cantante': 'Singer', 'cantante': 'singer',

@@ -1,5 +1,16 @@
 """Traduccion al tailandes de la interfaz del Studio (claves = textos en espanol del codigo). Lo que falta aca se muestra en ingles."""
 TEXTOS = {
+    'Volviste a importar esta canción y pasé tu edición a la nueva. No encontré lugar para %d clip(s): revisalos.': 'คุณนำเข้าเพลงนี้อีกครั้ง และย้ายงานแก้ไขของคุณไปยังเพลงใหม่แล้ว ไม่พบที่สำหรับ %d คลิป: โปรดตรวจสอบ',
+    'Loops (se repiten)': 'ลูป (เล่นซ้ำ)',
+    'Loops': 'ลูป',
+    'Momentos por músico': 'โมเมนต์แยกตามนักดนตรี',
+    'Momentos': 'โมเมนต์',
+    'Animaciones de canciones': 'แอนิเมชันจากเพลง',
+    'Momento: %s (%s) · %s · %.1f s': 'โมเมนต์: %s (%s) · %s · %.1f วิ',
+    'LOOP de %s: se repite hasta el siguiente de esa fila. No cambia la cámara.': 'ลูปของ %s: เล่นซ้ำจนถึงอันถัดไปในแถวนั้น ไม่เปลี่ยนกล้อง',
+    'LOOP de %s, de World Tour: se repite hasta el siguiente de esa fila y viaja adentro de la canción. No cambia la cámara.': 'ลูปของ %s จาก World Tour: เล่นซ้ำจนถึงอันถัดไปในแถวนั้น และอยู่ภายในเพลง ไม่เปลี่ยนกล้อง',
+    'LOOP de %s, de Rock Band 3: se repite hasta el siguiente de esa fila y viaja adentro de la canción. No cambia la cámara.': 'ลูปของ %s จาก Rock Band 3: เล่นซ้ำจนถึงอันถัดไปในแถวนั้น และอยู่ภายในเพลง ไม่เปลี่ยนกล้อง',
+    'MOMENTO de %s: hace este clip una sola vez, durante %.1f s, y después sigue con su loop. %s': 'โมเมนต์ของ %s: ทำคลิปนี้ครั้งเดียว %.1f วิ แล้วกลับไปที่ลูป %s',
     'Abriendo la vista 3D…': 'กำลังเปิดมุมมอง 3D…', 'No se pudieron leer los personajes del juego:': 'อ่านตัวละครของเกมไม่ได้:',
     'La vista 3D no pudo dibujar el escenario:\n%s': 'มุมมอง 3D วาดเวทีไม่ได้:\n%s',
     'Guitarrista y bajista': 'มือกีตาร์และมือเบส', 'guitarrista y bajista': 'มือกีตาร์และมือเบส',
@@ -310,6 +321,9 @@ TEXTOS.update({
 })
 
 PALABRAS = {
+    'Loops (se repiten)': 'ลูป (เล่นซ้ำ)',
+    'Momentos por músico': 'โมเมนต์แยกตามนักดนตรี',
+    'Animaciones de canciones': 'แอนิเมชันจากเพลง',
     'Cámaras con animación': 'กล้องพร้อมแอนิเมชัน', 'Momentos de banda': 'โมเมนต์ของวง', 'Luces y efectos': 'ไฟและเอฟเฟกต์', 'Animaciones': 'แอนิเมชัน',
     'Cámaras': 'กล้อง', 'Cámara': 'กล้อง', 'cámara': 'กล้อง', 'cámaras': 'กล้อง', 'Animación': 'แอนิเมชัน', 'animación': 'แอนิเมชัน', 'animaciones': 'แอนิเมชัน',
     'Guitarrista': 'มือกีตาร์', 'guitarrista': 'มือกีตาร์', 'Bajista': 'มือเบส', 'bajista': 'มือเบส', 'Cantante': 'นักร้อง', 'cantante': 'นักร้อง',

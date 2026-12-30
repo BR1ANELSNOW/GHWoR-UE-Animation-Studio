@@ -445,6 +445,7 @@ class Estudio(QtWidgets.QMainWindow):
         QtWidgets.QApplication.restoreOverrideCursor()
         ed.setWindowFlags(QtCore.Qt.Widget); self.setCentralWidget(ed); ed.show(); self.ed = ed; self.setWindowTitle('%s — %s' % (TITULO, info['nombre']))
         rec = [r for r in self.aj.get('recientes', []) if r != str(f)]; self.aj['recientes'] = ([str(f)] + rec)[:8]; self.aj['ultima_dir'] = str(pathlib.Path(f).parent); guardar_ajustes(self.aj)
+        if plan and plan.get('clips_sin_lugar'): QtWidgets.QMessageBox.information(self, TITULO, 'Volviste a importar esta canción y pasé tu edición a la nueva. No encontré lugar para %d clip(s): revisalos.' % plan.pop('clips_sin_lugar'))
 
     def plantilla_juego(self):
         try: return rb3_pak.dir_plantilla(self.aj.get('root') or juego.raiz())

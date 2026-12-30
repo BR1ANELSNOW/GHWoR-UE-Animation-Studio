@@ -454,7 +454,7 @@ def juego_corto(nombre):
 class Navegador(QtWidgets.QTreeWidget):
     """Biblioteca: categoria -> juego -> musico -> elemento. Un clic lo muestra en la escena, doble clic o arrastrar lo pone en la linea de tiempo."""
     MIME = 'application/x-ghwor-bloque'
-    CATEGORIAS = (('cam', '🎥  Cámaras', '#ffb35c'), ('anim', '🏃  Animaciones', '#2bb6a3'), ('clips', '🎬  Cámaras con animación', '#ff6ad5'),
+    CATEGORIAS = (('cam', '🎥  Cámaras', '#ffb35c'), ('anim', '🔁  Loops (se repiten)', '#2bb6a3'), ('solo', '🎸  Momentos por músico', '#ffd166'), ('clips', '🎬  Cámaras con animación', '#ff6ad5'),
                   ('mom', '👥  Momentos de banda', '#ef476f'), ('esc', '🌌  Escenas de video', '#a78bfa'), ('luz', '💡  Luces y efectos', '#27d3c3'))
 
     def __init__(self):
