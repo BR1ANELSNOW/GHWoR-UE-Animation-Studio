@@ -319,7 +319,7 @@ def particula_estela(hueso, rgb):
     """Los parametros de particulas de la estela: los de las chispas que el juego pone en los musicos (BASE_ESTELA, leidos del juego del usuario),
     atados a ese hueso, sin fuerza ni velocidad (quedan donde salieron: la estela), mas seguidas, chicas y de ese color."""
     if 'base' not in _PARTICULA:
-        d = juego.datos() / 'compressed' / 'PAK'; pak = oficiales.plano((d / 'qb.pak.xen').read_bytes()); pab = oficiales.plano((d / 'qb.pab.xen').read_bytes()); o = 0
+        pak, pab = juego.leer_pak('qb.pak.xen'), juego.leer_pak('qb.pab.xen'); o = 0
         while o + 32 <= len(pak):
             e = struct.unpack_from('>8I', pak, o); o += 32
             if e[0] == 0x2cb3ef3b: break

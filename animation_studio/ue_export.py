@@ -33,10 +33,13 @@ def carpeta_dlc(juego):
 
 
 def juego_por_defecto():
-    for letra in 'EDCFGH':
-        for n in ('GHWoR Recomp', 'Games/GHWoR Recomp', 'Program Files/GHWoR Recomp', 'GHWoR Ultimate Edition'):
-            p = pathlib.Path(letra + ':/') / n
-            if (p / EXE).is_file(): return p
+    """La primera instalacion que haya en los discos, se llame como se llame su carpeta; None si no hay."""
+    import string
+    for d in (pathlib.Path(x + ':/') for x in string.ascii_uppercase if x > 'B'):
+        for c in (d, d / 'Games', d / 'Juegos', d / 'Program Files', d / 'Program Files (x86)'):
+            try: p = next((p for p in c.iterdir() if (p / EXE).is_file()), None)
+            except OSError: continue
+            if p is not None: return p
     return None
 
 

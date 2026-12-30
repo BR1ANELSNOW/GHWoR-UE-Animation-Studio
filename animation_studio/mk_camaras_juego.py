@@ -9,7 +9,7 @@ import os, pathlib, struct, sys
 AQUI = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI)); sys.path.insert(0, str(AQUI / 'vendor'))
 import chnk, qbfile, rb3_pak
-from qblib import key, files
+from qblib import key
 
 ZONAS = None          # carpeta por defecto de los paquetes; la pone escenario.luces_zona
 K = lambda s: key(s)
@@ -92,7 +92,7 @@ def genericas():
     global _GENERICAS
     if _GENERICAS is None:
         import juego
-        d = juego.datos() / 'pak'; doc = next(q for fn, q in files(str(d / 'qb.pak.xen'), str(d / 'qb.pab.xen')) if fn == 0xce6492e4)
+        doc = next(q for fn, q in juego.qb() if fn == 0xce6492e4)
         _GENERICAS = {U(x[1]): [toma(y) for y in x[3][2]] for x in qbfile.read(doc)[1] if isinstance(x[3], tuple) and x[3] and x[3][0] == 'array' and x[3][2]
                       and isinstance(x[3][2][0], tuple) and x[3][2][0][0] == 'struct'}
     return _GENERICAS

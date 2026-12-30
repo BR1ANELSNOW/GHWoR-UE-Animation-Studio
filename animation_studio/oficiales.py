@@ -42,7 +42,8 @@ def listar(raiz):
     raiz = str(raiz)
     if raiz in _LISTA: return _LISTA[raiz]
     d = datos_juego(raiz) / 'compressed'
-    a, b = plano((d / 'qb.pak.xen').read_bytes()), plano((d / 'qb.pab.xen').read_bytes()); base = struct.unpack_from('>I', a, 4)[0]; off = 0; props = None
+    import juego
+    a, b = juego.leer_pak('qb.pak.xen', d.parent), juego.leer_pak('qb.pab.xen', d.parent); base = struct.unpack_from('>I', a, 4)[0]; off = 0; props = None
     while struct.unpack_from('>I', a, off)[0] not in rb3_pak.END:
         e = struct.unpack_from('>8I', a, off); off += 32
         if 0x0b761ea7 not in e[3:6]: continue
@@ -132,7 +133,8 @@ def juegos_de_loops(raiz, quiero):
         _JUEGOS_LOOPS[0] = {}
     falta = {q for q in quiero if q and q not in _JUEGOS_LOOPS}
     if falta:
-        P = datos_juego(raiz) / 'compressed' / 'PAK'; pak, pab = (plano((P / n).read_bytes()) for n in ('qb.pak.xen', 'qb.pab.xen')); o = 0
+        import juego
+        P = datos_juego(raiz); pak, pab = (juego.leer_pak(n, P) for n in ('qb.pak.xen', 'qb.pab.xen')); o = 0
         while falta and o + 32 <= len(pak):
             e = struct.unpack_from('>8I', pak, o)
             if e[0] in (0x2cb3ef3b, 0xb524565f): break

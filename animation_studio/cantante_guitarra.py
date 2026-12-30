@@ -27,10 +27,10 @@ def _script_nuevo():
 
 def _armar_script():
     import qbfile
-    from qblib import files, lzss
+    from qblib import lzss
     from qbtok import tokens
     import mk_mod_log as M
-    q = next(q for fn, q in files(str(__import__('juego').datos() / 'pak' / 'qb.pak.xen'), str(__import__('juego').datos() / 'pak' / 'qb.pab.xen')) if fn == ARCHIVO)
+    q = next(q for fn, q in __import__('juego').qb() if fn == ARCHIVO)
     head, secs = qbfile.read(q); s = next(x for x in secs if x[1] == SCRIPT)
     _, crc, us, data = s[3]; b = lzss(data, us) if len(data) != us else bytes(data)
     T = tokens(b)
@@ -69,8 +69,8 @@ def _prep_nuevo():
 
 def _vanilla(archivo, script):
     import qbfile
-    from qblib import files, lzss
-    q = next(q for fn, q in files(str(__import__('juego').datos() / 'pak' / 'qb.pak.xen'), str(__import__('juego').datos() / 'pak' / 'qb.pab.xen')) if fn == archivo)
+    from qblib import lzss
+    q = next(q for fn, q in __import__('juego').qb() if fn == archivo)
     s = next(x for x in qbfile.read(q)[1] if x[1] == script)
     _, crc, us, data = s[3]
     return s, crc, (lzss(data, us) if len(data) != us else bytes(data))

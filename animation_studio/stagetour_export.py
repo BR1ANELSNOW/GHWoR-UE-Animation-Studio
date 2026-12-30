@@ -251,7 +251,7 @@ def exportar(info, plan, destino, tmp=None):
 
 
 TEMP_E = pathlib.Path(tempfile.gettempdir()) / 'GHWoR UE Animation Studio' / 'stagetour'
-_H = pathlib.Path('Stage Tour Animation Studio') / 'herramientas' / 'animacion'          # el programa de Stage Tour, si esta en alguna carpeta de arriba (D:\Stage Tour Animation Studio)
+_H = pathlib.Path('Stage Tour Animation Studio') / 'herramientas' / 'animacion'          # el programa de Stage Tour, si esta en alguna carpeta de arriba
 HORNEAR = next((p / _H for p in pathlib.Path(sys.executable if getattr(sys, 'frozen', False) else __file__).resolve().parents if (p / _H).is_dir()), _H)
 
 

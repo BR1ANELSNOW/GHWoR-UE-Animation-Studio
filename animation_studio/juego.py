@@ -5,7 +5,7 @@ queda en los ajustes ('root'). Sirve la carpeta del juego (la que tiene data\com
 (ahi aparecen tambien las animaciones de esos juegos) o la de Ultimate Edition (que lo tiene en assets).
 """
 import carpeta_propia
-import json, os, pathlib, re, string, sys, time
+import json, os, pathlib, re, string, struct, sys, time
 
 NOMBRE = 'Guitar Hero - Warriors of Rock'
 AJUSTES = carpeta_propia.DATOS / 'ajustes.json'
@@ -51,6 +51,30 @@ def raiz():
 def datos(carpeta=None):
     """La carpeta data del juego elegido; una que no existe si no hay juego."""
     return datos_de(carpeta or raiz()) or SIN_JUEGO
+
+
+def archivo_pak(nombre, d=None):
+    """Un pak general del juego (qb.pak.xen, qs.pak.xen): el juego limpio los trae comprimidos en data\\compressed\\PAK; algunas copias con mods, sueltos en data\\pak."""
+    d = d or datos(); lugares = [d / 'compressed' / 'PAK' / nombre, d / 'compressed' / nombre, d / 'pak' / nombre]
+    return next((p for p in lugares if p.is_file()), lugares[0])
+
+
+def leer_pak(nombre, d=None):
+    import chnk
+    b = archivo_pak(nombre, d).read_bytes()
+    return chnk.unpack(b) if b[:4] == b'CHNK' else b
+
+
+def qb(d=None):
+    """(archivo, contenido) de cada .qb general del juego."""
+    pak, pab = leer_pak('qb.pak.xen', d), leer_pak('qb.pab.xen', d); base = struct.unpack_from('>I', pak, 4)[0]
+    for o in range(0, len(pak) - 31, 32):
+        e = struct.unpack_from('>8I', pak, o)
+        if e[0] in (0x2cb3ef3b, 0xb524565f): break
+        # cuenta desde el principio del .pab, desde el primer archivo o desde la fila, segun la copia
+        for b in (e[1], e[1] - base, o + e[1] - len(pak)):
+            q = pab[b:b + e[2]] if 0 <= b < len(pab) else b''
+            if len(q) == e[2] >= 8 and struct.unpack_from('>I', q, 4)[0] == len(q): yield e[4], q; break
 
 
 def raiz_de(archivo):

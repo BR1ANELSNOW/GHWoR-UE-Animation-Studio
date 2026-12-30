@@ -181,9 +181,6 @@ class Clip:
 
 
 # ---------------------------------------------------------------- biblioteca
-ORIGEN = 'E:' + chr(92) + 'JUEGOS' + chr(92) + 'GHWORMOD'
-
-
 class Library:
     """Biblioteca de animaciones de todos los juegos: indice {clave: (juego, pak, modo, offset, tamano, fila)} generado por el conversor."""
     def __init__(self, root=None):
@@ -202,13 +199,12 @@ class Library:
     def path(self, ruta, nombre=None):
         import juego
         r = self.root or juego.raiz()
-        if nombre and not ruta.startswith(ORIGEN) and not pathlib.PureWindowsPath(ruta).drive:          # indice armado en esta PC (datos_juego): relativo a la carpeta del juego
+        if nombre and not pathlib.PureWindowsPath(ruta).drive:          # indice armado en esta PC (datos_juego): relativo a la carpeta del juego
             import datos_juego
             d = datos_juego.juegos(r).get(nombre)
             if d is not None: return d.parent / ruta
-        s = ruta[len(ORIGEN):].lstrip(chr(92)) if ruta.startswith(ORIGEN) else ruta
-        if s.startswith(juego.NOMBRE): return juego.datos(r) / s[len(juego.NOMBRE) + 6:]          # ...\data\resto
-        return pathlib.Path(r) / s
+        if ruta.startswith(juego.NOMBRE): return juego.datos(r) / ruta[len(juego.NOMBRE) + 6:]          # ...\data\resto
+        return pathlib.Path(r) / ruta
 
     def available(self):
         v = next(iter(self.idx.values()), None)

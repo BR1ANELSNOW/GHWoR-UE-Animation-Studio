@@ -34,8 +34,7 @@ def tabla_notas():
     global _TABLA
     if _TABLA is None:
         import juego, qbfile
-        from qblib import files
-        d = juego.datos() / 'pak'; doc = next(q for fn, q in files(str(d / 'qb.pak.xen'), str(d / 'qb.pab.xen')) if fn == 0xce6492e4)
+        doc = next(q for fn, q in juego.qb() if fn == 0xce6492e4)
         _TABLA = next(s for s in qbfile.read(doc)[1] if s[1] == 0x78e0a256)[3][2]
     return _TABLA
 

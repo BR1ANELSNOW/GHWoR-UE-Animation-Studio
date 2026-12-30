@@ -126,7 +126,7 @@ def de_mascara(m, alto, col, fondo=0.0, lado=None, finura=1.1, base=False, v=Non
 
 def texto(t, alto, col=LETRA, lado=LADO, fondo=.18, fuente='georgiaz.ttf', grosor=9, rulo=True, finura=1.6, hippie=False):
     """Letras gordas y redondeadas con volumen; alto = el de una mayuscula, en metros."""
-    f = ImageFont.truetype('C:/Windows/Fonts/' + fuente, 200); x0, y0, x1, y1 = f.getbbox(t, stroke_width=grosor); im = Image.new('L', (x1 - x0 + 60, y1 - y0 + 60)); d = ImageDraw.Draw(im)
+    f = ImageFont.truetype(fuente, 200); x0, y0, x1, y1 = f.getbbox(t, stroke_width=grosor); im = Image.new('L', (x1 - x0 + 60, y1 - y0 + 60)); d = ImageDraw.Draw(im)
     d.text((30 - x0, 30 - y0), t, 255, font=f, stroke_width=grosor, stroke_fill=255); a = cv2.GaussianBlur(np.asarray(im), (0, 0), 3.2); a = (a > 120).astype(np.uint8) * 255
     if hippie: a = letra_hippie(a)
     ys = np.nonzero(a.any(1))[0]; xs = np.nonzero(a.any(0))[0]; a = np.pad(a[ys[0]:ys[-1] + 1, xs[0]:xs[-1] + 1], 2); mayus = f.getbbox('H', stroke_width=grosor); return de_mascara(a, alto * a.shape[0] / (mayus[3] - mayus[1]), col, fondo * alto, lado, finura)

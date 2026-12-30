@@ -143,7 +143,7 @@ def _nombre(t): return re.sub(r'^\\L', '', (t or '').strip('"')).strip()
 def _textos():
     import rb3_pak
     out = {}
-    for ln in (ln for e, d in rb3_pak.filas(_abrir((datos_juego() / 'pak' / 'qs.pak.xen').read_bytes())) for ln in d[2:].decode('utf-16-le', 'replace').splitlines()):
+    for ln in (ln for e, d in rb3_pak.filas(juego.leer_pak('qs.pak.xen')) for ln in d[2:].decode('utf-16-le', 'replace').splitlines()):
         if len(ln) > 10 and ln[8:10] == ' "':
             try: out[int(ln[:8], 16)] = _nombre(ln[9:])
             except ValueError: pass
@@ -157,9 +157,8 @@ def _ficha(d, **mas):
 def _del_juego():
     """{clave: ficha} de los rockeros del juego, con su nombre oficial."""
     import qbfile
-    from qblib import files
     origen = datos_juego()
-    d = origen / 'pak'; qb = {fn: q for fn, q in files(str(d / 'qb.pak.xen'), str(d / 'qb.pab.xen')) if fn in (FICHA_ATUENDOS, FICHA_BANDA)}
+    qb = {fn: q for fn, q in juego.qb(origen) if fn in (FICHA_ATUENDOS, FICHA_BANDA)}
     tabla = lambda f, t: next(s[3][2] for s in qbfile.read(qb[f])[1] if U(s[1]) == t)
     try: textos = _textos()
     except Exception as ex:

@@ -19,7 +19,7 @@ import personajes
 import qbfile
 import utileria
 import juego
-from qblib import files, key
+from qblib import key
 
 CUERPO = 0x67dcc463
 # el cuerpo va primero: las piezas chicas se montan sobre el
@@ -65,8 +65,7 @@ def recorrer(x, seccion, perfiles, fichas):
 class Armador:
     def __init__(self):
         self.perfiles, self.fichas, self.secciones = [], {}, {}
-        datos = juego.datos() / 'pak'
-        for doc, q in files(str(datos / 'qb.pak.xen'), str(datos / 'qb.pab.xen')):
+        for doc, q in juego.qb():
             try: secs = qbfile.read(q)[1]
             except Exception: continue
             for s in secs:
@@ -150,7 +149,7 @@ def construir():
     """Recetas de la instalación elegida: se leen una vez y quedan guardadas hasta que cambien los archivos del juego."""
     import guardado
     cuerpos = {f['malla']: c for c, f in personajes.fichas().items() if not f.get('mod') and f.get('malla')}
-    d = juego.datos() / 'pak'; clave = guardado.firma([d / 'qb.pak.xen', d / 'qb.pab.xen', __file__], sorted(cuerpos.items()))
+    clave = guardado.firma([juego.archivo_pak('qb.pak.xen'), juego.archivo_pak('qb.pab.xen'), __file__], sorted(cuerpos.items()))
     return guardado.leer_o_hacer('instrumentos', clave, lambda: _construir(cuerpos))
 
 
