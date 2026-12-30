@@ -454,7 +454,7 @@ def juego_corto(nombre):
 class Navegador(QtWidgets.QTreeWidget):
     """Biblioteca: categoria -> juego -> musico -> elemento. Un clic lo muestra en la escena, doble clic o arrastrar lo pone en la linea de tiempo."""
     MIME = 'application/x-ghwor-bloque'
-    CATEGORIAS = (('cam', '🎥  Cámaras', '#ffb35c'), ('anim', '🔁  Loops (se repiten)', '#2bb6a3'), ('solo', '🎸  Momentos por músico', '#ffd166'), ('clips', '🎬  Cámaras con animación', '#ff6ad5'),
+    CATEGORIAS = (('cam', '🎥  Cámaras', '#ffb35c'), ('anim', '🔁  Loops (se repiten)', '#2bb6a3'), ('solo', '🎸  Momentos por músico', '#ffd166'),
                   ('mom', '👥  Momentos de banda', '#ef476f'), ('esc', '🌌  Escenas de video', '#a78bfa'), ('luz', '💡  Luces y efectos', '#27d3c3'))
 
     def __init__(self):
@@ -489,7 +489,7 @@ class Navegador(QtWidgets.QTreeWidget):
 
     def terminar(self):
         """Ordena (juegos en orden fijo, musicos y el resto alfabetico) y escribe cuantos hay en cada rama."""
-        orden = [c for _, c in JUEGOS]; musicos = [GUIT_Y_BAJO] + [n for n, _ in MUSICO.values()]
+        orden = [c for _, c in JUEGOS]; musicos = ['Cantante o banda', GUIT_Y_BAJO] + [n for n, _ in MUSICO.values()]
         def clave(it):
             t = it.text(0)
             if t in orden: return (0, orden.index(t), '')
@@ -743,7 +743,7 @@ class Escena:
         if getattr(self, '_firma_linea', None) != firma:
             cortes, mom = rb3_pak.camaras_del_plan(pl)
             self._linea = linea_juego.tramos(cortes, mom, pl.get('luces', ()), int(pl.get('est', {}).get('duracion_ms', 0)))
-            self._firma_linea = firma
+            self._firma_linea = firma; self._tomas = rb3_pak.tomas_de_clips(pl)
         if c is not None: c['linea'] = self._linea
         return self._linea
 
@@ -754,15 +754,13 @@ class Escena:
     def cuerpo_de(self, cp):
         """(cuerpo, ska, cuadros, motivo) de una camara con animacion: lo mismo que arma el exportador."""
         import rb3_pak
-        cache = self.__dict__.setdefault('_cache_toma', {})
-        par = cp[4] if len(cp) > 4 and isinstance(cp[4], dict) else {}
-        pl = self.ed.plan
-        ck = (id(cp[3]), cp[0], cp[1], cp[2], repr({k: v for k, v in par.items() if k != 'clip_ska'}), hash(tuple(tuple(x[:4]) for x in pl['loops'])))
-        if ck not in cache:
-            if len(cache) >= 256: cache.clear()
-            cl = rb3_pak.cuerpo_de_toma(pl, cp)
-            cache[ck] = (cl,) + tuple(rb3_pak.toma_exportable(pl, cp, cl)) + (cp[3],)      # se guarda cp[3] para que su id no se reuse
-        return cache[ck][:4]
+        return rb3_pak.toma_de(self.ed.plan, cp)
+
+    def duenio_toma(self, tr):
+        """De quien es la camara de momento de ese tramo: ('mom', momento), ('cp', clip) o (None, None)."""
+        import rb3_pak
+        self.linea_camaras(); q, x = rb3_pak.duenio_toma(self.ed.plan, tr.corte, tr.nota, self._tomas)
+        return (q, self.ed.plan['cam_propias'][x]) if q == 'cp' else (q, x)
 
     def cuerpo_activo(self, rol):
         """(clave de animacion, cuadro, es loop) que pisa al loop del musico en este instante, o None."""
@@ -868,9 +866,9 @@ class Escena:
             return None
         tr = self.tramo_actual()
         if not tr or not tr.momento: return None
-        for cp in ed.plan.get('cam_propias', []):
-            if int(cp[0]) == tr.corte and self.cuerpo_de(cp)[1] is not None: return None      # esa camara la pidio un clip, no un momento
-        for mm in sorted(ed.plan.get('momentos', []), key=lambda x: -x[0]):          # si se pisan, el clip que empezo ultimo
+        q, suyo = self.duenio_toma(tr)
+        if q == 'cp': return None                                       # esa camara es de un clip, no de un momento
+        for mm in [suyo] if q else sorted(ed.plan.get('momentos', []), key=lambda x: -x[0]):          # si se pisan, el clip que empezo ultimo
             if not mm[0] <= tr.corte < mm[0] + rb3_pak.tramo_momento(mm): continue
             m = ed.momento(mm[2])
             if not m: continue
@@ -879,7 +877,7 @@ class Escena:
                 return (tr.ini, tr.largo, tr.nota, mm[2], notas.index(tr.nota), len(notas), m['ini'] + (linea_juego.tiempo_camara(ed.linea.play) - mm[0]) / 1000.0 * core.FPS * m.get('tf', 1))
             ent = rb3_pak.entradas_de(mm)
             for j, (a, l, n) in enumerate(ent):
-                if a == tr.corte and n == tr.nota: return (a, l, n, mm[2], j, len(ent), m['ini'] + (linea_juego.tiempo_camara(ed.linea.play) - mm[0]) / 1000.0 * core.FPS * m.get('tf', 1))
+                if a <= tr.corte < a + l and n == tr.nota: return (a, l, n, mm[2], j, len(ent), m['ini'] + (linea_juego.tiempo_camara(ed.linea.play) - mm[0]) / 1000.0 * core.FPS * m.get('tf', 1))
         return None
 
     def camara_propia(self):
@@ -901,7 +899,7 @@ class Escena:
         else:
             tr = self.tramo_actual()
             if not tr or not tr.momento: return None
-            cps = [c for c in ed.plan.get('cam_propias', []) if c[3] is not None and int(c[0]) == tr.corte]
+            q, c = self.duenio_toma(tr); cps = [c] if q == 'cp' else []
         for c in cps:
             try:
                 cl, ska, frames, motivo = self.cuerpo_de(c)
@@ -999,7 +997,7 @@ class Escena:
                 import camaras
                 import rb3_pak
                 toma = rb3_pak.notas_de_clase(m['clase']).index(cm[2]) if 'entradas' in m else cm[4]
-                st = {i: v for t, i, v in m['clase'][2]}[0x94a0d895][2][toma]
+                st = rb3_pak.camaras_de_clase(m['clase'])[toma][1]
                 nodo = {i: v for t, i, v in st[2]}.get(camaras.CAM_NOMBRE, b'').rstrip(b'\0')[-6:].upper()
                 letra = {b'GUIT01': 'g', b'BASS01': 'b', b'DRUM01': 'd'}.get(nodo, 'v')
                 c0 = ed.lib.clip(m['camaras'][toma]) if 'entradas' not in m or ed.lib.read(m['camaras'][toma]) else None          # alguna toma de las oficiales no esta en el disco

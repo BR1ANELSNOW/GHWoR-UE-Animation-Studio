@@ -1,5 +1,16 @@
 """Traduccion al tailandes de la interfaz del Studio (claves = textos en espanol del codigo). Lo que falta aca se muestra en ingles."""
 TEXTOS = {
+    'Cámaras de momentos y clips': 'กล้องของโมเมนต์และคลิป',
+    'Cantante o banda': 'นักร้องหรือวง',
+    'Con cámara animada': 'พร้อมกล้องเคลื่อนไหว',
+    'Solo la cámara': 'เฉพาะกล้อง',
+    'La cámara %d del momento o clip que esté corriendo ahí. Poné primero el momento y después elegí con qué cámara se ve.': 'กล้อง %d ของโมเมนต์หรือคลิปที่เล่นอยู่ตรงนั้น วางโมเมนต์ก่อน แล้วเลือกกล้องที่จะแสดง',
+    'Que lo filme su cámara': 'ถ่ายด้วยกล้องของคลิปเอง',
+    'Ese clip no tiene una cámara que se pueda usar acá.': 'คลิปนั้นไม่มีกล้องที่ใช้ตรงนี้ได้',
+    'Ahí no corre ningún momento o clip con esa cámara: en el juego no se ve.': 'ตรงนั้นไม่มีโมเมนต์หรือคลิปที่มีกล้องนี้: จะไม่แสดงในเกม',
+    'En el cabezal muestra: %s. %s': 'ที่หัวเล่นจะแสดง: %s %s',
+    'En el cabezal no corre ningún momento o clip con esa cámara. %s': 'ที่หัวเล่นไม่มีโมเมนต์หรือคลิปที่มีกล้องนี้ %s',
+    'Clip con cámara: %s · inicio %.2f s · largo %.2f s · su cámara se elige en la fila de cámaras': 'คลิปพร้อมกล้อง: %s · เริ่ม %.2f s · ยาว %.2f s · เลือกกล้องได้ในแถวกล้อง',
     'Volviste a importar esta canción y pasé tu edición a la nueva. No encontré lugar para %d clip(s): revisalos.': 'คุณนำเข้าเพลงนี้อีกครั้ง และย้ายงานแก้ไขของคุณไปยังเพลงใหม่แล้ว ไม่พบที่สำหรับ %d คลิป: โปรดตรวจสอบ',
     'Loops (se repiten)': 'ลูป (เล่นซ้ำ)',
     'Loops': 'ลูป',

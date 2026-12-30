@@ -165,6 +165,7 @@ def momentos():
         import pickle
         import datos_juego; _MOM = datos_juego.con_viejo('momentos.pkl', 'momentos.pkl', [])
         import animaciones_estudio; _MOM = list(_MOM) + animaciones_estudio.fichas()          # al final: los numeros de los demas no cambian
+        for m in _MOM: m.setdefault('notas_de_antes', notas_de_clase(m['clase'])); m['clase'] = con_ranuras(m['clase'], m.get('roles') or ())
     return _MOM
 
 
@@ -330,7 +331,27 @@ def generar_luces(secs, qs, est, S):
 
 # ---- Clips de camara: animacion de cuerpo + camara juntas (como las clases nativas: eventos por rol + camaras 'TRG_Geo_Camera_Performance_<ROL>01').
 # El juego dispara la camara de un clip con una entrada de camara de momento en el .perf (notas 3 = cantante, 4 = guitarrista, 5 = bajista).
-NOTA_CLIP = 3          # un clip tiene una sola camara, en la ranura 0: nota 3, sea del musico que sea
+# Que camaras usa cada uno, como en Metallica: cantante o banda Moment01-03, guitarrista 04-06, bajista 07-09. Asi dos clips de musicos distintos pueden
+# correr a la vez y la fila de camaras elige a cual mirar.
+RANURA_DE = {'v': 0, 'g': 3, 'b': 6}
+
+
+def ranuras_de(roles, n):
+    """Las ranuras de las n camaras de un clip de esos musicos. La cuarta (hay clips de banda que la tienen) va a la ultima libre."""
+    roles = list(roles); a = RANURA_DE.get(roles[0], 0) if len(roles) == 1 else 0; out = list(range(a, a + min(3, n)))
+    return out + [i for i in (8, 7, 6, 5, 4, 3, 2, 1, 0) if i not in out][:n - len(out)]
+
+
+def con_ranuras(clase, roles):
+    """Copia de la clase con sus camaras en las ranuras de esos musicos."""
+    from camaras import CAM_INDICE, T_INT
+    lista = next((x[2] for t, i, x in clase[2] if i == 0x94a0d895), None)
+    if not lista: return clase
+    nuevas = [(c[0], c[1], [(T_INT, CAM_INDICE, r)] + [x for x in c[2] if x[1] != CAM_INDICE]) + tuple(c[3:]) for c, r in zip(lista, ranuras_de(roles, len(lista)))]
+    return (clase[0], clase[1], [(t, i, (x[0], x[1], nuevas) + tuple(x[3:])) if i == 0x94a0d895 else (t, i, x) for t, i, x in clase[2]]) + tuple(clase[3:])
+
+
+def nota_de_letra(letra): return nota_de_ranura(RANURA_DE.get(letra, 0))
 
 
 def nota_de_ranura(i):
@@ -504,6 +525,26 @@ def camara_para_exportar(plan, cp):
         return cp[3]
 
 
+_TOMAS = {}
+def toma_de(plan, cp):
+    """(cuerpo, ska, cuadros, motivo) de un clip de camara, tal como se exporta. Guardado: se pide en cada cuadro."""
+    par = cp[4] if len(cp) > 4 and isinstance(cp[4], dict) else {}
+    ck = (id(cp[3]), cp[0], cp[1], cp[2], repr({k: v for k, v in par.items() if k != 'clip_ska'}), hash(tuple(tuple(x[:4]) for x in plan['loops'])))
+    if ck not in _TOMAS:
+        if len(_TOMAS) >= 512: _TOMAS.clear()
+        cl = cuerpo_de_toma(plan, cp); _TOMAS[ck] = (cl,) + tuple(toma_exportable(plan, cp, cl)) + (cp[3],)      # se guarda cp[3] para que su id no se reuse
+    return _TOMAS[ck][:4]
+
+
+def tomas_de_clips(plan):
+    """[(inicio, largo, nota, indice en cam_propias)] de los clips de camara que llevan su camara al juego."""
+    out = []
+    for i, cp in enumerate(plan.get('cam_propias', [])):
+        cl, ska, frames, _ = toma_de(plan, cp)
+        if ska is not None: out.append((int(cp[0]), min(int(cp[1]), max(1, frames * 1000 // 60)), nota_de_letra(cl['letra']), i))
+    return out
+
+
 def cuerpo_de_toma(plan, cp):
     params = cp[4] if len(cp) > 4 and isinstance(cp[4], dict) else {}
     return (params.get('clip') or clip_de_camara(plan, params.get('base'), params.get('letra'))
@@ -531,21 +572,32 @@ def clase_clip(sid, i, clip, k_cam, frames_cam):
     ev = ('struct', 256, [(T_KEY, 0xa1dc81f9, ROL_DE_LETRA[letra]), (T_STR, 0x3b8011e6, NOMBRE_ROL[letra]), (T_KEY, 0x98549ba4, clip['anim']),
                           (T_INT, 0x289bdeeb, 1), (T_INT, 0x39e03f6d, fin), (T_INT, 0xdd8d1e1f, 1),
                           *[(T_KEY, j, v) for j, v in zip(CAMPOS_MANOS, ma)]], 0)
-    cam = ('struct', 256, [(T_INT, CAM_INDICE, 0), (T_STR, CAM_NOMBRE, NOMBRE_CAM[letra]), (T_KEY, CAM_KEY, k_cam)], 0)
+    cam = ('struct', 256, [(T_INT, CAM_INDICE, RANURA_DE[letra]), (T_STR, CAM_NOMBRE, NOMBRE_CAM[letra]), (T_KEY, CAM_KEY, k_cam)], 0)
     clase = ('struct', 256, [(T_ARRAY, OUT_EVENTS, ('array', T_STRUCT, [ev], None, 0)), (T_ARRAY, OUT_CAMS, ('array', T_STRUCT, [cam], None, 0)), (T_ARRAY, OUT_EXTRA, ('array', 65536, [], 0, 0))], 0)
     return cid, clase, fin
 
 
-def notas_de_clase(clase):
-    """Notas de camara de una clase, en orden: salen del indice (ranura) de cada camara."""
+# listas de camaras de una clase y la ranura de la primera: las de World Tour, Metallica y Van Halen no numeran sus camaras y vale el lugar en la lista
+LISTAS_CAMARAS = ((0x94a0d895, 0), (0x66197d08, 0), (0x663138fa, 3), (0xfd5e24eb, 6), (0x51be2e55, 9))          # cameras, vocalist_, bassist_, guitarist_, secondary_cameras
+
+
+def camaras_de_clase(clase):
+    """[(nota, camara)] de una clase, en orden."""
+    from camaras import CAM_INDICE
     out = []
     try:
-        from camaras import CAM_INDICE
         d = {i: v for t, i, v in clase[2]}
-        for cam in d[0x94a0d895][2]:
-            out.append(nota_de_ranura({i: v for t, i, v in cam[2]}.get(CAM_INDICE, 0)))
+        for lista, desde in LISTAS_CAMARAS:
+            for j, cam in enumerate(d[lista][2] or [] if lista in d else []):
+                r = {i: v for t, i, v in cam[2]}.get(CAM_INDICE, desde + j)
+                if r < 10: out.append((nota_de_ranura(r), cam))
     except Exception: pass
     return out
+
+
+def notas_de_clase(clase):
+    """Notas de camara de una clase, en orden: salen de la ranura de cada camara."""
+    return [n for n, _ in camaras_de_clase(clase)]
 
 
 MARCA_DE_EVENTO = {b'guitarist_start': 'g', b'bassist_start': 'b', b'vocalist_start': 'v', b'drummer_start': 'd'}
@@ -788,12 +840,13 @@ def pedazo(x):
 def momento_tapado(mm, plan):
     """True si el usuario puso una camara suya (corte o camara propia) encima de este momento: entonces el momento no manda la camara."""
     a, b = mm[0], mm[0] + tramo_momento(mm)
+    mc = momentos(); suyas = set(notas_de_clase(mc[mm[2]]['clase'])) if 0 <= mm[2] < len(mc) else set()          # un corte que elige una camara suya no lo tapa
     # un roce en el borde no lo tapa: la cola de la toma anterior (300 ms) o un corte que arranca en los ultimos 100 ms, que el juego igual dispara
-    return any(c[0] < b - 100 and a + 300 < c[0] + c[1] for c in list(plan.get('cortes', [])) + list(plan.get('cam_propias', [])))
+    return any(c[0] < b - 100 and a + 300 < c[0] + c[1] for c in plan.get('cortes', []) if c[2] not in suyas)
 
 
-def camaras_elegidas(plan, cortes=None):
-    """(resto de los cortes, [(inicio, largo, nota)]): los cortes que eligen una camara propia del momento que corre ahi (nota de su ranura).
+def camaras_elegidas(plan, cortes=None, propias=None):
+    """(resto de los cortes, [(inicio, largo, nota)]): los cortes que eligen una camara del momento o clip que corre ahi (nota de su ranura).
     Van a la lista de momentos del .perf. Duran hasta el corte que sigue o el final del momento: si no, el juego se comeria ese corte."""
     cortes = list(plan.get('cortes', []) if cortes is None else cortes)
     mc = momentos(); ventanas = []
@@ -801,6 +854,7 @@ def camaras_elegidas(plan, cortes=None):
         if 0 <= mm[2] < len(mc):
             notas = notas_de_clase(mc[mm[2]]['clase'])
             if notas: ventanas.append((int(mm[0]), int(mm[0]) + tramo_momento(mm), notas))
+    ventanas += [(int(e[0]), int(e[0]) + int(e[1]), (e[2],)) for e in (tomas_de_clips(plan) if propias is None else propias)]
     if not ventanas: return cortes, []
     inicios = sorted(int(c[0]) for c in cortes); resto, sacadas = [], []
     for c in cortes:
@@ -811,21 +865,27 @@ def camaras_elegidas(plan, cortes=None):
     return resto, sacadas
 
 
-def duenio_momento(plan, t, nota):
-    """El momento cuya camara 'nota' se ve en t: de los que corren ahi y la tienen, el que empezo ultimo (el clip que suena en el juego)."""
+def duenio_toma(plan, t, nota, propias=None):
+    """De quien es la camara 'nota' en t: ('mom', momento), ('cp', indice del clip) o (None, None). De los que corren ahi y la tienen, el que empezo
+    ultimo (el clip que suena en el juego)."""
     mc = momentos()
-    c = [x for x in plan.get('momentos', []) if 0 <= x[2] < len(mc) and x[0] <= t < x[0] + tramo_momento(x) and nota in notas_de_clase(mc[x[2]]['clase'])]
-    return max(c, key=lambda x: x[0]) if c else None
+    c = [(x[0], 0, ('mom', x)) for x in plan.get('momentos', []) if 0 <= x[2] < len(mc) and x[0] <= t < x[0] + tramo_momento(x) and nota in notas_de_clase(mc[x[2]]['clase'])]
+    c += [(e[0], 1, ('cp', e[3])) for e in (tomas_de_clips(plan) if propias is None else propias) if e[2] == nota and e[0] <= t < e[0] + e[1]]
+    return max(c, key=lambda x: x[:2])[2] if c else (None, None)
 
 
-def momento_sin_camaras(mm, plan, tapas=None):
-    """La clase del momento se exporta sin camaras: no le queda ninguna toma a la vista (todo lo tapan camaras puestas despues)."""
-    t = tapas if tapas is not None else plan
-    comunes, sacadas = camaras_elegidas(plan, t.get('cortes', plan.get('cortes', [])))
-    propias = [(int(c[0]), int(c[1]), NOTA_CLIP) for c in t.get('cam_propias', [])]
-    k = next((i for i, x in enumerate(plan.get('momentos', [])) if x is mm), None)
-    if k is None: return momento_tapado(mm, t)
-    return not any(e[3] == k for e in capas_camaras(plan, comunes, sacadas, propias)[3]) and not any(duenio_momento(plan, a, n) is mm for a, l, n in sacadas)
+def duenio_momento(plan, t, nota, propias=None):
+    q, x = duenio_toma(plan, t, nota, propias); return x if q == 'mom' else None
+
+
+def con_camara_a_la_vista(plan, cortes, propias):
+    """Los momentos (indice) y los clips (-1 - indice) a los que les queda alguna toma en la cancion."""
+    comunes, sacadas = camaras_elegidas(plan, cortes, propias); out = {e[3] for e in capas_camaras(plan, comunes, sacadas, propias)[2]}
+    for a, l, n in sacadas:
+        q, x = duenio_toma(plan, a, n, propias)
+        if q == 'cp': out.add(-1 - x)
+        elif q == 'mom': out.add(next(i for i, y in enumerate(plan['momentos']) if y is x))
+    return out
 
 
 def clase_sin_camaras(clase):
@@ -835,29 +895,29 @@ def clase_sin_camaras(clase):
 
 
 def capas_camaras(plan, comunes, sacadas, propias_cam):
-    """Regla de capas (24-11): las camaras del usuario (cortes, clips, camaras elegidas) pisan siempre a las de los momentos de banda;
+    """Regla de capas (24-11): las camaras del usuario (los cortes, elijan una de la sala o una de un momento) pisan siempre a las de los momentos y clips;
     entre las del usuario y entre momentos, la que empieza mas a la derecha queda arriba.
     Lo de abajo solo se ve donde no lo tapa nada posterior; un momento sigue con sus camaras cuando termina lo que le pusiste encima.
-    (cortes comunes, clips, elegidas, [(inicio, largo, nota, indice del momento, toma, total)])"""
+    (cortes comunes, elegidas, [(inicio, largo, nota, indice del momento o -1 - indice del clip, toma, total)])"""
     mc = momentos(); items = []
     for c in comunes: items.append(((int(c[0]), 1), 'c', tuple(c)))
-    for e in sacadas: items.append(((int(e[0]), 1), 's', tuple(e)))
-    for e in propias_cam: items.append(((int(e[0]), 2), 'p', tuple(e)))
+    for e in sacadas: items.append(((int(e[0]), 2), 's', tuple(e)))
+    for e in propias_cam: items.append(((int(e[0]), 1), 'm', tuple(e[:3]) + (-1 - e[3], 0, 1)))
     for k, mm in enumerate(plan.get('momentos', [])):
         if 0 <= mm[2] < len(mc):
             ent = entradas_de(mm)
             for j, e in enumerate(ent): items.append(((int(mm[0]), 0), 'm', tuple(e) + (k, j, len(ent))))
-    out = {'c': [], 's': [], 'p': [], 'm': []}
+    out = {'c': [], 's': [], 'm': []}
     ocultos = [(int(a), int(b) - int(a)) for a, b in plan.get('mom_recortes', [])]          # lo que cortaste de las tomas de los momentos
     for pr, tipo, e in items:
         # cualquier camara del usuario (corte, clip, elegida) pisa a las de los momentos, empiece donde empiece; entre las del usuario
         # manda la que empieza despues (un corte dura hasta el siguiente); entre momentos, el que empieza despues
         if tipo == 'm': tapas = [(o[0], o[1]) for pr2, t2, o in items if t2 != 'm' or pr2 > pr] + ocultos
         else: tapas = [(o[0], o[1]) for pr2, t2, o in items if t2 != 'm' and pr2 > pr]
-        piezas = tapar_con_cortes([e], {'cortes': tapas}, minimo=300 if tipo == 'm' and 'entradas' not in mc[plan['momentos'][e[3]][2]] else 1)
-        if tipo in ('p', 'c', 's'): piezas = [x for x in piezas if x[0] == int(e[0])][:1]          # una toma no se retoma: en el juego cada pedazo es un corte nuevo y la toma arranca de nuevo ('la misma camara varias veces'); se ve desde su inicio hasta que la tapan
+        piezas = tapar_con_cortes([e], {'cortes': tapas}, minimo=300 if tipo == 'm' and (e[3] < 0 or 'entradas' not in mc[plan['momentos'][e[3]][2]]) else 1)
+        if tipo in ('c', 's'): piezas = [x for x in piezas if x[0] == int(e[0])][:1]          # una toma no se retoma: en el juego cada pedazo es un corte nuevo y la toma arranca de nuevo ('la misma camara varias veces'); se ve desde su inicio hasta que la tapan
         out[tipo] += piezas
-    return sorted(out['c']), sorted(out['p']), sorted(out['s']), sorted(out['m'])
+    return sorted(out['c']), sorted(out['s']), sorted(out['m'])
 
 
 # Las notas 40 y 41 ('especial') son posiciones de relleno en WoR: miran fuera del escenario en todas las salas, salvo que este el mod de World
@@ -881,9 +941,9 @@ def camaras_del_perf(plan, cortes_base, propias_cam, duracion):
                 import escenas_video; cortes, mom_cam = escenas_video.capas(plan, cortes, mom_cam)
             return cortes, mom_cam, 0
     else: cortes_base = sin_relleno(cortes_base)
-    comunes, sacadas = camaras_elegidas(plan, cortes_base)
-    cortes, clips, elegidas, mom = capas_camaras(plan, comunes, sacadas, propias_cam)
-    mom_cam = clips + elegidas + [e[:3] for e in mom]
+    comunes, sacadas = camaras_elegidas(plan, cortes_base, propias_cam)
+    cortes, elegidas, mom = capas_camaras(plan, comunes, sacadas, propias_cam)
+    mom_cam = elegidas + [e[:3] for e in mom]
     if plan.get('escenas'):
         import escenas_video; cortes, mom_cam = escenas_video.capas(plan, cortes, mom_cam)
     respaldo = [] if of else cortes_de_respaldo(cortes + mom_cam, duracion)
@@ -898,8 +958,8 @@ def huecos_del_plan(plan):
     q = {}
     orig = camaras_del_perf
     def espia(plan_, base, propias, dur):
-        comunes, sacadas = camaras_elegidas(plan_, base); c, cl, el, mom = capas_camaras(plan_, comunes, sacadas, propias)
-        mc_ = cl + el + [e[:3] for e in mom]
+        comunes, sacadas = camaras_elegidas(plan_, base, propias); c, el, mom = capas_camaras(plan_, comunes, sacadas, propias)
+        mc_ = el + [e[:3] for e in mom]
         if plan_.get('escenas'):
             import escenas_video; c, mc_ = escenas_video.capas(plan_, c, mc_)
         q['r'] = cortes_de_respaldo(list(c) + list(mc_), dur)
@@ -910,15 +970,33 @@ def huecos_del_plan(plan):
     return q.get('r', [])
 
 
+def cortes_fijados(plan, propias):
+    """Los cortes que fijar_cortes volvio clip: el original (por si la toma no se puede llevar) y encima el que elige la camara de ese clip."""
+    de = {e[3]: e for e in propias}; out = []
+    for i, cp in enumerate(plan.get('cam_propias', [])):
+        par = cp[4] if len(cp) > 4 and isinstance(cp[4], dict) else {}
+        if 'corte_original' in par: out += [tuple(par['corte_original'])] + ([de[i][:3]] if i in de else [])
+    return out
+
+
+def actualizar_plan(plan):
+    """Un plan de antes del 30-12 (sin 'camaras_v'): sus cortes elegian la camara de un momento con el numero viejo y el clip de camara mandaba sin corte.
+    Queda igual a la vista: los numeros nuevos y, por cada clip, el corte que elige su camara."""
+    if plan.get('camaras_v'): return
+    mc = momentos()
+    for c in plan.get('cortes') or []:
+        mm = max((m for m in plan.get('momentos') or [] if 0 <= m[2] < len(mc) and m[0] <= c[0] < m[0] + tramo_momento(m) and c[2] in mc[m[2]].get('notas_de_antes', ())), key=lambda m: m[0], default=None)
+        if mm: x = mc[mm[2]]; c[2] = notas_de_clase(x['clase'])[x['notas_de_antes'].index(c[2])]
+    plan['cortes'] = sorted(list(plan.get('cortes') or []) + [list(e[:3]) for e in tomas_de_clips(plan)], key=lambda c: c[0]); plan['camaras_v'] = CAMARAS_V
+
+
+CAMARAS_V = 2
+
+
 def camaras_del_plan(plan):
     """(cortes, camaras de momento) que exportaria este plan."""
     if plan.get('forzar_camaras', False): plan, _ = fijar_cortes(plan)
-    base = list(plan['cortes']); propias = []
-    for cp in plan.get('cam_propias', []):
-        cl = cuerpo_de_toma(plan, cp); ska, frames, _ = toma_exportable(plan, cp, cl)
-        if ska is not None: propias.append((int(cp[0]), min(int(cp[1]), max(1, frames * 1000 // 60)), NOTA_CLIP))
-        par = cp[4] if len(cp) > 4 and isinstance(cp[4], dict) else {}
-        if 'corte_original' in par: base.append(par['corte_original'])
+    propias = tomas_de_clips(plan); base = list(plan['cortes']) + cortes_fijados(plan, propias)
     return camaras_del_perf(plan, base, propias, int(plan.get('est', {}).get('duracion_ms', 0)))[:2]
 
 
@@ -939,7 +1017,7 @@ def plan_inicial(info, plantilla, sid=None, cara=True):
     b = plantilla.read_bytes(); b = chnk.unpack(b) if b[:4] == b'CHNK' else b
     rows = filas(b); qbs = [d for e, d in rows if e[0] == QB]; perf_t = next(d for e, d in rows if e[0] == PERF)
     luces = generar_luces(secs, qs, est, S)
-    return dict(sid=sid, secs=secs, qs=qs, est=est, luces=luces, ska_extra=[], cam_propias=[], momentos=[], cortes=[list(c) for c in cortes], loops=[list(x) for x in loops], face=face, coros=plan_coros(est) if cara else {},
+    return dict(camaras_v=CAMARAS_V, sid=sid, secs=secs, qs=qs, est=est, luces=luces, ska_extra=[], cam_propias=[], momentos=[], cortes=[list(c) for c in cortes], loops=[list(x) for x in loops], face=face, coros=plan_coros(est) if cara else {},
                 base=eventos_banda(qbs[1], sid), perf_t=perf_t, div=div, mapa=mapa)
 
 
@@ -998,27 +1076,20 @@ def _construir(info, plantilla, sid=None, plan=None, tol=3):
     if of: loops_final, listas_perf, n_reemp = [], None, 0                   # sus loops y su lista de precarga quedan como estan (oficiales.armar)
     else: loops_final, listas_perf, n_reemp = preparar_loops(loops_final)
     est['loops_reemplazados'] = n_reemp
-    clips = [cuerpo_de_toma(plan, cp) for cp in propias]
-    mom_cam = []
-    exportadas = []
-    cortes_base = list(plan['cortes'])
+    tomas = tomas_de_clips(plan); exportadas = []
+    cortes_base = list(plan['cortes']) + cortes_fijados(plan, tomas)
     est.update(cam_clips=0, cam_bajo_omitidas=0, cam_fuera_omitidas=0,
                cam_sin_cuerpo_omitidas=0)
-    for cp, cl in zip(propias, clips):
-        ska, frames, motivo = toma_exportable(plan, cp, cl)
+    for cp in propias:
+        cl, ska, frames, motivo = toma_de(plan, cp)
         if motivo:
             est[motivo] += 1
         if ska is not None:
-            largo = min(int(cp[1]), max(1, frames * 1000 // 60))
-            mom_cam.append((int(cp[0]), largo, NOTA_CLIP))
             est['cam_clips'] += 1
-        params = cp[4] if len(cp) > 4 and isinstance(cp[4], dict) else {}
-        if 'corte_original' in params:
-            cortes_base.append(params['corte_original'])
         exportadas.append((cp, cl, ska, frames))
 
-    plan_camaras = dict(plan, cortes=cortes_base, cam_propias=[(t, largo) for t, largo, _ in mom_cam])
-    cortes, mom_cam, est['cortes_respaldo'] = camaras_del_perf(plan, cortes_base, mom_cam, int(est.get('duracion_ms', 0)))
+    a_la_vista = con_camara_a_la_vista(plan, cortes_base, tomas)
+    cortes, mom_cam, est['cortes_respaldo'] = camaras_del_perf(plan, cortes_base, tomas, int(est.get('duracion_ms', 0)))
     ad = int(plan.get('adelanto_cortes', ADELANTO_CORTES)); est['adelanto_cortes'] = ad
     perf = perf_nuevo(plan['perf_t'], sid, adelantar(cortes, ad), listas_perf, adelantar(mom_cam, ad))
     for _x in loops_final:
@@ -1034,7 +1105,7 @@ def _construir(info, plantilla, sid=None, plan=None, tol=3):
         if ska is not None:
             extra_rows.append(([key('.ska'), 0, 0, S, k, k, 0, 0], ska))
         cid, clase, fin = clase_clip(sid, i, cl, k, frames); retoma_clips.append((int(cp[0]), fin, cl['letra']))
-        if ska is None:
+        if ska is None or -1 - i not in a_la_vista:          # sin toma a la vista: el juego la usaria por su cuenta
             clase = clase_sin_camaras(clase)
         clases.append((2099712, cid, nombre2, clase, False))
         ev_items.append(('struct', 256, [(CM.T_INT, TIME, int(cp[0])), (CM.T_KEY, KIND, CM.BODY),
@@ -1068,7 +1139,7 @@ def _construir(info, plantilla, sid=None, plan=None, tol=3):
         if m.get('evento'): continue                                 # propio de la cancion oficial: sale de su pak (oficiales.armar)
         if m.get('falta'): est['momentos_sin_archivo'] += 1; continue          # de un juego que el usuario no tiene
         # 24-11: el recorte de momentos no anda en el juego; a pedido del usuario el momento sale entero (START/END del catalogo)
-        cid = key('%s_momento_%d' % (sid, i)); cl = clase_sin_camaras(m['clase']) if momento_sin_camaras(mm, plan, plan_camaras) else m['clase']
+        cid = key('%s_momento_%d' % (sid, i)); cl = m['clase'] if next(j for j, x in enumerate(plan['momentos']) if x is mm) in a_la_vista else clase_sin_camaras(m['clase'])
         clases.append((2099712, cid, nombre2, cl, False))
         ev_items.append(('struct', 256, [(CM.T_INT, TIME, int(t0)), (CM.T_KEY, KIND, CM.BODY),
                                          (CM.T_STRUCT, 0x7031f10c, ('struct', 256, [(CM.T_KEY, CM.CLIPKEY, cid), (CM.T_INT, CM.START, ini_), (CM.T_INT, CM.END, fin_)], 0))], 0))
@@ -1107,7 +1178,8 @@ def _construir(info, plantilla, sid=None, plan=None, tol=3):
             ska = next((d_ for e_, d_ in extra_rows if (e_[4] & 0xffffffff) == k), None) or (ska_de_biblioteca(lib, k, tol) if lib.available() else None)
             if ska is None: continue
             kt = key('%s_tramo_%d' % (sid, i)); n_ = max(1, int(round(largo * 60 / 1000.0)))
-            extra_rows.append(([key('.ska'), 0, 0, S, kt, kt, 0, 0], cortar_ska(ska, s0, n_ + 2)))
+            if __import__('struct').unpack_from('>f', ska, 0x28)[0] <= 0: kt = k          # una pose quieta (dura 0) no se corta: vuelve entera
+            else: extra_rows.append(([key('.ska'), 0, 0, S, kt, kt, 0, 0], cortar_ska(ska, s0, n_ + 2)))
             e[2][:] = [(tt, q, kt if q == 0x98549ba4 else 0 if q == STARTFRAME else n_ if q == ENDFRAME else v) for tt, q, v in e[2]]; s0 = 0
         cid = key('%s_retoma_%d' % (sid, i)); clases.append((2099712, cid, nombre2, clase, False))
         ev_items.append(('struct', 256, [(CM.T_INT, TIME, t), (CM.T_KEY, KIND, CM.BODY),

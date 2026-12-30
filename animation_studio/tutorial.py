@@ -23,7 +23,7 @@ Con <b>Ctrl + rueda del mouse</b> acercás o alejás la línea de tiempo.</p>
 (o uno del mismo sexo): los movimientos de hombre y de mujer son distintos y así ves cómo queda de verdad.</p>'''),
     ('Las cámaras: elegir la toma', '03b_camaras_biblio', '''<p>En la Biblioteca abrí <b>Cámaras</b>. Cada una es un lugar desde donde filma el juego (guitarrista cerca, escenario lejos, público, órbita…).
 <b>Un clic</b> te la muestra en la vista previa; <b>doble clic</b> o arrastrarla la pone en la línea de tiempo, en el cabezal.</p>
-<p><b>Cámaras con animación</b> son tomas que se mueven solas (travellings, giros).</p>'''),
+<p><b>Cámaras de momentos y clips</b>: Moment01 a 03 son las del cantante o la banda, 04 a 06 las del guitarrista y 07 a 09 las del bajista. Muestran el clip que esté corriendo ahí.</p>'''),
     ('Las cámaras en la línea de tiempo', '03_camaras', '''<p>La fila <b>Cámaras (Dirección)</b> dice qué toma se ve en cada momento.</p>
 <ul><li><b>Doble clic</b> en un lugar vacío crea una cámara.</li><li><b>Clic derecho</b> sobre un bloque para cambiar la toma o dividirla.</li>
 <li><b>Arrastrá</b> el bloque para moverlo y el <b>borde</b> para alargarlo.</li></ul>

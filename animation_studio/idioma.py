@@ -28,6 +28,17 @@ def guardar(cod):
 
 
 TEXTOS = {
+    'Cámaras de momentos y clips': 'Moment and clip cameras',
+    'Cantante o banda': 'Vocalist or band',
+    'Con cámara animada': 'With animated camera',
+    'Solo la cámara': 'Camera only',
+    'La cámara %d del momento o clip que esté corriendo ahí. Poné primero el momento y después elegí con qué cámara se ve.': 'Camera %d of the moment or clip playing there. Place the moment first, then choose which camera shows it.',
+    'Que lo filme su cámara': 'Film it with its own camera',
+    'Ese clip no tiene una cámara que se pueda usar acá.': 'That clip has no camera that can be used here.',
+    'Ahí no corre ningún momento o clip con esa cámara: en el juego no se ve.': 'No moment or clip with that camera is playing there: it will not show in the game.',
+    'En el cabezal muestra: %s. %s': 'At the playhead it shows: %s. %s',
+    'En el cabezal no corre ningún momento o clip con esa cámara. %s': 'No moment or clip with that camera is playing at the playhead. %s',
+    'Clip con cámara: %s · inicio %.2f s · largo %.2f s · su cámara se elige en la fila de cámaras': 'Clip with camera: %s · start %.2f s · length %.2f s · its camera is chosen in the camera row',
     'Volviste a importar esta canción y pasé tu edición a la nueva. No encontré lugar para %d clip(s): revisalos.': 'You imported this song again and your edit was moved to the new one. No place was found for %d clip(s): please check them.',
     'Loops (se repiten)': 'Loops (repeat)',
     'Loops': 'Loops',

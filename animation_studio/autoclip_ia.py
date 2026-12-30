@@ -325,7 +325,7 @@ def corregir(plan, info=None, semilla=None):
     n = len(mom) + len(pro) + len(loops) + len(cortes)
     mom = [m for m in mom if 0 <= m[2] < len(mc) and m[0] < c.dur - 500]; pro = [x for x in pro if x[0] < c.dur - 500]; loops = [x for x in loops if x[0] < c.dur - 500]; cortes = [x for x in cortes if x[0] < c.dur]
     inf['fuera de la canción'] = n - len(mom) - len(pro) - len(loops) - len(cortes)
-    de_mom = [(m[0], m[0] + rb3_pak.tramo_momento(m), set(rb3_pak.notas_de_clase(mc[m[2]]['clase']))) for m in mom]          # cortes que eligen una camara del momento: son suyos
+    de_mom = [(m[0], m[0] + rb3_pak.tramo_momento(m), set(rb3_pak.notas_de_clase(mc[m[2]]['clase']))) for m in mom] + [(e[0], e[0] + e[1], {e[2]}) for e in rb3_pak.tomas_de_clips(plan)]          # cortes que eligen una camara del momento o del clip: son suyos
     propia = lambda x: any(a <= x[0] < b and x[2] in ns for a, b, ns in de_mom); bien = []
     for x in cortes:
         if not propia(x):

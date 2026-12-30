@@ -10,6 +10,8 @@ Preparado para Ultimate Edition 2.5.0: usa también las cámaras, los loops y la
 2. La primera vez elegí la carpeta de Ultimate Edition (la que tiene `GHWoRRecomp.exe`). Lee de ahí personajes, instrumentos, escenarios, cámaras, animaciones y luces; tarda uno o dos minutos, una sola vez.
 3. Abrí una canción: un CON / LIVE de Rock Band 3, una carpeta de Clone Hero, una de Stage Tour o un custom hecho con el Studio.
 
+Las cámaras de los momentos se eligen con cortes, como en Guitar Hero Metallica: Moment01 a 03 son las del cantante o la banda, 04 a 06 las del guitarrista y 07 a 09 las del bajista. Muestran el clip que esté corriendo en ese instante, así que con dos clips a la vez podés pasar de uno al otro.
+
 FFmpeg ya viene adentro: no hay que instalar nada. El Studio no trae archivos de los juegos: ver [LEEME_DATOS_DEL_JUEGO.md](animation_studio/LEEME_DATOS_DEL_JUEGO.md).
 
 Para animar en Blender (4.2 o más nuevo, no viene incluido) instalá el complemento `GHWoR_Blender.zip`. Ver [cómo se usa](wor_addon/README.md).
@@ -28,7 +30,7 @@ El resultado queda en `..\Programa`. `ffmpeg.exe` pesa más de lo que acepta Git
 
 ## Agradecimientos
 
-A [AkibaKomori50](https://github.com/AkibaKomori50), por probar el Studio, encontrar errores y proponer mejoras: gracias a sus aportes aparecen los personajes en las instalaciones limpias y los loops y los momentos de cada músico tienen su propia categoría.
+A [AkibaKomori50](https://github.com/AkibaKomori50), por probar el Studio, encontrar errores y proponer mejoras: gracias a sus aportes aparecen los personajes en las instalaciones limpias y los loops y los momentos de cada músico tienen su propia categoría, y las cámaras de los momentos se eligen por músico.
 
 ## Licencias
 

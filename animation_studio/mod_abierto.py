@@ -121,6 +121,7 @@ def leer(carpeta, plantilla, temp):
     tramo_ids = {key('%s_tramo_%d' % (sid, i)) for i in range(400)}
     retoma_ids = {key('%s_retoma_%d' % (sid, i)) for i in range(400)}
     sin_cam = [(m['clase'][0], m['clase'][1], [x for x in m['clase'][2] if x[1] != 0x94a0d895]) + tuple(m['clase'][3:]) for m in catalogo]          # cada clase como la deja rb3_pak.clase_sin_camaras
+    sonaron = []          # (inicio, fin, notas como estan en el pak, notas de ahora, es un clip de camara, su numero)
     for st in eventos:
         if escenas and escenas_video.es_nuestro(st, sid, bordes): continue          # las vuelve a armar el export
         d = {i: v for t_, i, v in st[2]}; kind = U(d.get(rb3_pak.KIND, 0)); t0 = d.get(rb3_pak.TIME, 0)
@@ -154,6 +155,7 @@ def leer(carpeta, plantilla, temp):
                     if ak in skas:
                         params['clip_ska'] = skas[ak]
                     propias[i] = [t0, dur, '%s %d' % (etiqueta, i + 1), toma, params]
+                    if cams_: sonaron.append((t0, t0 + dur, rb3_pak.notas_de_clase(cl), [rb3_pak.nota_de_letra(letra)], True, i))
         elif kind == CM.BODY and U(p.get(CM.CLIPKEY, 0)) in mom_ids:
             cl = clases.get(U(p[CM.CLIPKEY])); roles = {}
             if cl:
@@ -161,6 +163,7 @@ def leer(carpeta, plantilla, temp):
                     q_ = campos_de(e_)
                     if 0xa1dc81f9 in q_ and 0x98549ba4 in q_: roles[U(q_[0xa1dc81f9])] = U(q_[0x98549ba4])
             letra = {0x3ac1877c: 'g', 0x6e965b60: 'b', 0xc2a28080: 'v', 0x4570735d: 'd'}
+            crudas = rb3_pak.notas_de_clase(cl) if cl else []; cl = rb3_pak.con_ranuras(cl, [letra[r] for r in roles if r in letra]) if cl else cl          # los de versiones viejas traen otras ranuras
             sig_ = tuple(sorted((letra[r], k) for r, k in roles.items() if r in letra)); n_ = firma.get(sig_)
             # dos momentos del catalogo pueden tener los mismos musicos y animaciones (Playtogether01 de WoR y de World Tour): manda el que coincide
             # exacto con la clase exportada y su ventana
@@ -172,6 +175,7 @@ def leer(carpeta, plantilla, temp):
                 if m_.get('estudio'): mm_[1] = int(round(m_['fin'] * 1000 / 60.0))
                 elif p.get(CM.START, 1) != m_['ini'] or p.get(CM.END, 1) != m_['fin']: mm_.append(int(round((p.get(CM.START, 1) - m_['ini']) * 1000 / 60.0)))          # pedazo elegido
                 momentos.append(mm_)
+                if crudas: sonaron.append((t0, t0 + rb3_pak.tramo_momento(mm_), crudas, rb3_pak.notas_de_clase(m_['clase']), False, len(momentos) - 1))
         elif kind == CM.BODY and U(p.get(CM.CLIPKEY, 0)) in retoma_ids: pass          # las calcula el export (rb3_pak.retomas)
         elif kind == CM.BODY and U(p.get(CM.CLIPKEY, 0)) in pedazo_ids:          # pedazo de animacion de un solo musico
             cl = clases.get(U(p[CM.CLIPKEY]))
@@ -183,10 +187,18 @@ def leer(carpeta, plantilla, temp):
                         loops.append([t0, U(q_[0xa1dc81f9]), U(q_[0x98549ba4]), U(q_[0x98549ba4]), max(1, int(round((f_ - s_) * 1000 / 60.0))), int(round(s_ * 1000 / 60.0))])
         else: base.append(st)
     ska_extra = [(kk, d) for kk, d in skas.items() if kk not in usadas and kk not in tramo_ids and U(kk) not in esc_skas]
-    largo_clip = {e[0]: e[1] for e in cam_momento if e[2] == rb3_pak.NOTA_CLIP}
+    en_escena = [(a_, z_) for a_, z_, b_ in escenas_video.ventanas({'escenas': escenas}) if b_[2] in escenas_video.CON_CLIPS]
+    traducidas, de_quien = [], {}
+    for e in cam_momento:          # de quien es cada camara de momento: del clip que empezo ultimo y la tiene (como en el juego)
+        x = None if any(a_ <= e[0] < z_ for a_, z_ in en_escena) else max((s for s in sonaron if s[0] <= e[0] < s[1] + 34 and e[2] in s[2]), key=lambda s: s[0], default=None)
+        if x and x[2].index(e[2]) < len(x[3]): e = (e[0], e[1], x[3][x[2].index(e[2])])
+        traducidas.append(tuple(e))
+        if x: de_quien[tuple(e)] = x
+    cam_momento = traducidas
+    largo_clip = {e[0]: e[1] for e, x in de_quien.items() if x[4] and x[0] == e[0]}
     for pr in propias.values():          # el largo exacto sale del .perf: el redondeo a cuadros corria el corte siguiente
         if pr[3] is not None and pr[0] in largo_clip and abs(pr[1] - largo_clip[pr[0]]) <= 34: pr[1] = largo_clip[pr[0]]
-    de_clips = {c[0] for c in propias.values() if c[3] is not None}          # camaras del momento que eligio un corte: vuelven a la fila de camaras
+    cortes += [list(e) for e, x in de_quien.items() if x[4]]          # las de los clips van siempre como corte
     auto = {id(mm): {tuple(e) for e in rb3_pak.entradas_camara(mm[0], rb3_pak.tramo_momento(mm), rb3_pak.notas_de_clase(catalogo[mm[2]]['clase']))} for mm in momentos}
     def duenio(e):
         """El momento al que pertenece una camara de momento del .perf: el que empezo ultimo antes de ella (el clip que sonaba)."""
@@ -195,7 +207,7 @@ def leer(carpeta, plantilla, temp):
     for mm in momentos:
         notas = rb3_pak.notas_de_clase(catalogo[mm[2]]['clase'])
         ajenas = set().union(*[v for k, v in auto.items() if k != id(mm)])          # las que pone solo otro momento que se pisa con este
-        mias = sorted(tuple(e) for e in cam_momento if mm[0] <= e[0] < mm[0] + rb3_pak.tramo_momento(mm) and e[2] in notas and e[0] not in de_clips and tuple(e) not in ajenas and duenio(e) is mm)
+        mias = sorted(tuple(e) for e in cam_momento if mm[0] <= e[0] < mm[0] + rb3_pak.tramo_momento(mm) and e[2] in notas and not (tuple(e) in de_quien and de_quien[tuple(e)][4]) and tuple(e) not in ajenas and duenio(e) is mm)
         if mias and mias != sorted(tuple(e) for e in rb3_pak.entradas_camara(mm[0], rb3_pak.tramo_momento(mm), notas)): cortes += [list(e) for e in mias]
     cortes.sort()
     fin = max([c[0] + c[1] for c in cortes] + [struct.unpack('>I', x[:4])[0] for nm, tn, sz, its in secs for x in its[-1:] if sz >= 4 and nm != 'timesig'] + [1000])
@@ -204,7 +216,7 @@ def leer(carpeta, plantilla, temp):
     est['duracion_ms'] = int(fin)
     pt = pathlib.Path(plantilla).read_bytes(); pt = chnk.unpack(pt) if pt[:4] == b'CHNK' else pt
     perf_t = next(d for e, d in rb3_pak.filas(pt) if e[0] == rb3_pak.PERF)
-    plan = dict(sid=sid, secs=secs, qs=qs, est=est, luces=luces, ska_extra=ska_extra, cam_propias=[propias[i] for i in sorted(propias)], momentos=sorted(momentos), cortes=cortes, loops=loops,
+    plan = dict(camaras_v=rb3_pak.CAMARAS_V, sid=sid, secs=secs, qs=qs, est=est, luces=luces, ska_extra=ska_extra, cam_propias=[propias[i] for i in sorted(propias)], momentos=sorted(momentos), cortes=cortes, loops=loops,
                 face=[face[i] for i in sorted(face)], coros={l: dict(face=[c['face'][i] for i in sorted(c['face'])], mic=sorted(c['mic'])) for l, c in coros.items()}, base=base, mom_recortes=recortes, escenas=escenas, fondos=escenas_video.abrir(c) if escenas else {}, perf_t=perf_t, div=480, mapa=[(0, 500000)])
     sid = plan['sid'] = real
     beats = [struct.unpack('>I', x)[0] for nm, tn, sz, its in secs if nm == 'fretbar' for x in its]

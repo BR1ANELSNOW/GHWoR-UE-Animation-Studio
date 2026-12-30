@@ -34,7 +34,7 @@ CAM_COLORES = {8: '#e8a33d', 13: '#d9534f', 18: '#5bc0de', 23: '#9b6bd1', 28: '#
 ROLES = [('guitarrista', 0x3ac1877c, '#e8a33d'), ('bajista', 0x6e965b60, '#5bc0de'), ('cantante', 0xc2a28080, '#d9534f')]
 LANE_COL = ['#3cc850', '#e63c3c', '#f0d232', '#3c78f0', '#fa9628']
 FILAS = [('Audio (Canción)', 'wav', 54), ('Secciones', 'sec', 22), ('Cámaras (Dirección)', 'cam', 40), ('Guitarrista (Animación)', 'lg', 40), ('Bajista (Animación)', 'lb', 40),
-         ('Vocalista (Animación)', 'lv', 40), ('Momentos', 'mom', 40), ('Escenas de video', 'esc', 36), ('Letras y efectos 3D', 'efx', 36), ('Lipsync (cara)', 'face', 24), ('Luces WoR', 'lw', 32), ('Guitarra (chart)', 'g', 58), ('Bajo (chart)', 'b', 58),
+         ('Vocalista (Animación)', 'lv', 40), ('Momentos', 'mom', 72), ('Escenas de video', 'esc', 36), ('Letras y efectos 3D', 'efx', 36), ('Lipsync (cara)', 'face', 24), ('Luces WoR', 'lw', 32), ('Guitarra (chart)', 'g', 58), ('Bajo (chart)', 'b', 58),
          ('Batería (chart)', 'd', 70), ('Voz (chart)', 'v', 58), ('Luces RB3 (referencia)', 'luz', 26)]
 COL_FILA = {'wav': '#f08a2e', 'cam': '#3b82f6', 'lg': '#e8a33d', 'lb': '#2bb6a3', 'lv': '#9b6bd1', 'mom': '#ef476f', 'esc': '#a78bfa', 'efx': '#f7b538', 'lw': '#27d3c3', 'face': '#7894c8', 'sec': '#ffbe3c'}
 NOTAS_LUZ = [58, 57, 82, 83, 81, 40, 78, 75, 94, 95, 77, 97, 96, 92, 93, 76, 91, 90, 23, 27]
@@ -51,6 +51,12 @@ def color_cam(n):
     for k in sorted(CAM_COLORES, reverse=True):
         if n >= k: return QtGui.QColor(CAM_COLORES[k])
     return QtGui.QColor('#888')
+
+
+def color_mom(n):
+    """El color del musico de esa camara de momento; None si es una toma de la sala."""
+    i = n - 3 if 3 <= n <= 6 else n - 90 if 94 <= n <= 99 else None
+    return None if i is None else QtGui.QColor(UI.MUSICO['vgbv'[i // 3]][1])
 
 
 PPS_MIN, PPS_MAX = 2.0, 20000.0          # pixeles por segundo: de toda la cancion a 20 px por milisegundo
@@ -79,12 +85,17 @@ class Linea(QtWidgets.QWidget):
     def x_de(self, ms): return self.cab + ms / 1000.0 * self.pps - self.x0
     def ms_de(self, x): return (x - self.cab + self.x0) / self.pps * 1000.0
     def fila_y(self, clave):
-        if clave == 'cp': clave = 'cam'
+        if clave == 'cp': clave = 'mom'
         y = 26
         for _, k, h in FILAS:
             if k == clave: return y, h
             y += h
         return 0, 0
+    def lugar(self, clave, i):
+        """(y, alto) de un bloque: la fila de momentos tiene tres renglones, los mismos grupos que las camaras (cantante o banda, guitarrista, bajista)."""
+        y, h = self.fila_y(clave)
+        if clave not in ('cp', 'mom'): return y, h
+        return y + {'g': 1, 'b': 2}.get(self.ed.musico_de(clave, self.lista_de(clave)[i]), 0) * h / 3.0, h / 3.0
     def fila_en(self, y):
         yy = 26
         for _, k, h in FILAS:
@@ -125,7 +136,7 @@ class Linea(QtWidgets.QWidget):
         de por medio que empiezan en ese tramo. El principal queda primero, asi otro Shift+clic vuelve a medir desde el mismo."""
         if not self.multi: return [(clave, obj)]
         k0, o0 = self.multi[0]; y0, y1 = sorted((self.fila_y(k0)[0], self.fila_y(clave)[0])); t0, t1 = sorted((o0[0], obj[0]))
-        misma = {k0, clave}          # filas que comparten lugar (cam y cp)
+        misma = {k0, clave}          # filas que comparten lugar (mom y cp)
         dentro = [(k, self.lista_de(k)[i]) for k, i, a, b in self.bloques() if (k in misma if y0 == y1 else y0 <= self.fila_y(k)[0] <= y1) and t0 <= self.lista_de(k)[i][0] <= t1]
         return [(k0, o0)] + [x for x in dentro if x[1] is not o0]
 
@@ -253,6 +264,12 @@ class Linea(QtWidgets.QWidget):
         y = 26
         for nom, clave, h in FILAS:
             p.fillRect(0, y, self.cab, h, QtGui.QColor(34, 37, 45)); p.fillRect(0, y, 4, h, QtGui.QColor(COL_FILA.get(clave, '#666'))); p.setPen(QtGui.QColor(215, 218, 230)); p.drawText(QtCore.QRectF(12, y, self.cab - 14, h), QtCore.Qt.AlignVCenter | QtCore.Qt.TextWordWrap, nom)
+            if clave == 'mom':
+                f0 = p.font(); fc = QtGui.QFont(f0); fc.setPointSizeF(max(6.5, f0.pointSizeF() * 0.8)); p.setFont(fc)
+                for r, (l, t_) in enumerate((('v', 'Cantante o banda'), ('g', 'Guitarrista'), ('b', 'Bajista'))):
+                    p.setPen(QtGui.QColor(UI.MUSICO[l][1])); p.drawText(QtCore.QRectF(74, y + r * h / 3.0, self.cab - 78, h / 3.0), QtCore.Qt.AlignVCenter | QtCore.Qt.AlignRight, t_)
+                    if r: p.setPen(QtGui.QColor(42, 45, 54)); p.drawLine(74, int(y + r * h / 3.0), W, int(y + r * h / 3.0))
+                p.setFont(f0)
             p.setPen(QtGui.QColor(20, 21, 26)); p.drawLine(0, y + h, W, y + h); y += h
         p.setClipRect(self.cab, 0, W - self.cab, self.height())
         self.pintar_chart(p)
@@ -348,8 +365,9 @@ class Linea(QtWidgets.QWidget):
     def pintar_colas(self, p):
         """El musico de un momento cuya animacion dura mas que la parte en conjunto: sigue solo, una linea fina (no tapa nada)."""
         W = self.width(); f = p.font(); chica = QtGui.QFont(f); chica.setPointSizeF(max(6.5, f.pointSizeF() * 0.85))
-        y, h = self.fila_y('mom'); m_ = y + h / 2; col = QtGui.QColor(COL_FILA['mom']); col.setAlpha(170)
-        for mm in self.ed.plan.get('momentos', []):
+        col = QtGui.QColor(COL_FILA['mom']); col.setAlpha(170)
+        for i_, mm in enumerate(self.ed.plan.get('momentos', [])):
+            y, h = self.lugar('mom', i_); m_ = y + h / 2
             tramo = rb3_pak.tramo_momento(mm)
             if mm[1] <= tramo + 50: continue
             a, b = self.x_de(mm[0] + tramo), self.x_de(mm[0] + mm[1])
@@ -365,10 +383,10 @@ class Linea(QtWidgets.QWidget):
     def pintar_bloques(self, p):
         pass          # sin rastros de repeticion: cada bloque ocupa solo lo que dura (el dato sigue en la info al seleccionarlo)
         for clave, i, t0, t1 in self.bloques():
-            y, h = self.fila_y(clave); x = self.x_de(t0); w = max(6, (t1 - t0) / 1000.0 * self.pps)
+            y, h = self.lugar(clave, i); x = self.x_de(t0); w = max(6, (t1 - t0) / 1000.0 * self.pps)
             if x > self.width() or x + w < self.cab: continue
-            if clave == 'cam': n = self.ed.plan['cortes'][i][2]; col = color_cam(n); txt = self.ed.MOM_CAM_TXT.get(n) or nombre_toma(n, str(n))
-            elif clave == 'cp': col = QtGui.QColor('#ff6ad5'); c_ = self.ed.plan['cam_propias'][i]; txt = ('clip de cámara: ' if len(c_) > 4 and isinstance(c_[4], dict) and (c_[4].get('clip') or c_[4].get('base')) else 'cámara propia: ') + c_[2]
+            if clave == 'cam': n = self.ed.plan['cortes'][i][2]; col = color_mom(n) or color_cam(n); txt = self.ed.MOM_CAM_TXT.get(n) or nombre_toma(n, str(n))
+            elif clave == 'cp': c_ = self.ed.plan['cam_propias'][i]; col = QtGui.QColor(UI.MUSICO[self.ed.musico_de('cp', c_)][1]); txt = '🎥 ' + c_[2]
             elif clave == 'mom': m = self.ed.momento(self.ed.plan['momentos'][i][2]); col = QtGui.QColor(UI.MUSICO[next(iter(m['roles']))][1] if m and len(m['roles']) == 1 else COL_FILA['mom']); txt = '%s · %s' % (m['nombre'], self.ed.quienes(m)) if m else 'momento'          # el de un solo musico, con su color
             elif clave == 'esc': col = QtGui.QColor(COL_FILA['esc']); txt = self.ed.texto_escena(self.ed.plan['escenas'][i])
             elif clave == 'efx':
@@ -383,15 +401,14 @@ class Linea(QtWidgets.QWidget):
             elif clave == 'lw' and self.pps >= 40: p.setPen(QtGui.QColor(225, 228, 238)); p.drawText(QtCore.QRectF(x + w + 2, y + 3, 150, h - 6), QtCore.Qt.AlignVCenter, txt)
         try: cmom = self.ed.cams_de_momentos()
         except Exception: cmom = []
-        yc, hc = self.fila_y('cam'); ym, hm = self.fila_y('mom')
+        yc, hc = self.fila_y('cam')
         for t0, l, n, i, j, tot in cmom:                       # lo que el juego hace con la camara durante el momento (rayado sobre la fila de camaras)
             x = self.x_de(t0); w = max(4, l / 1000.0 * self.pps)
             if x > self.width() or x + w < self.cab: continue
-            col = QtGui.QColor({3: '#d9534f', 4: '#e8a33d', 5: '#5bc0de'}.get(n, '#ef476f')); c2 = QtGui.QColor(col); c2.setAlpha(150)
+            col = color_mom(n) or QtGui.QColor('#ef476f'); c2 = QtGui.QColor(col); c2.setAlpha(150)
             p.setBrush(QtGui.QBrush(c2, QtCore.Qt.BDiagPattern)); p.setPen(QtGui.QPen(col, 2, QtCore.Qt.DashLine)); p.drawRect(QtCore.QRectF(x, yc + 2, w - 1, hc - 4))
-            p.setBrush(col); p.setPen(QtCore.Qt.NoPen); p.drawRect(QtCore.QRectF(x + 1, ym + hm - 8, w - 2, 4))
             if w > 60:
-                p.setPen(QtGui.QColor(255, 255, 255)); txt = 'MOMENTO %d/%d: %s' % (j + 1, tot, self.ed.MOM_CAM_TXT.get(n, 'nota %d' % n))
+                p.setPen(QtGui.QColor(255, 255, 255)); txt = self.ed.MOM_CAM_TXT.get(n, 'nota %d' % n)
                 r_ = QtCore.QRectF(x + 4, yc + 3, w - 8, hc - 6); p.fillRect(QtCore.QRectF(x + 3, yc + hc / 2 - 8, min(w - 6, p.fontMetrics().horizontalAdvance(txt) + 4), 16), QtGui.QColor(10, 10, 14, 200)); p.drawText(r_, QtCore.Qt.AlignVCenter, txt)
         try:                                                    # huecos sin camara: el export pone ahi la toma general (corte de respaldo)
             pl = self.ed.plan
@@ -410,7 +427,7 @@ class Linea(QtWidgets.QWidget):
 
     def bloque_en(self, pos):
         for clave, i, t0, t1 in reversed(self.bloques()):
-            y, h = self.fila_y(clave); x = self.x_de(t0); w = max(6, (t1 - t0) / 1000.0 * self.pps)
+            y, h = self.lugar(clave, i); x = self.x_de(t0); w = max(6, (t1 - t0) / 1000.0 * self.pps)
             if x <= pos.x() <= x + w and y + 3 <= pos.y() <= y + h - 3:
                 borde = None
                 if clave in ('cam', 'cp', 'mom', 'lg', 'lb', 'lv', 'efx') or clave == 'esc' and self.ed.plan['escenas'][i][2] == 'fondo':          # bordes: momentos y animaciones se recortan (se elige el pedazo)
@@ -438,8 +455,10 @@ class Linea(QtWidgets.QWidget):
             if b[0] in ('lg', 'lb', 'lv'):
                 mios = [(q[2], q[3]) for q in self.bloques() if q[0] == b[0] and q[1] != b[1]]; ext = next((q for q in self.bloques() if q[0] == b[0] and q[1] == b[1]), None)
                 largo = ext[3] - ext[2]; ant = max([fin for ini, fin in mios if ini < t0] or [0]); sig = min([ini for ini, fin in mios if ini > t0] or [self.ed.dur])
-            grupo = [(o, o[0]) for k, o in self.multi] if len(self.multi) > 1 else None
-            self.drag = dict(clave=b[0], obj=obj, x=pos.x(), t=t0, largo=largo, borde=None if grupo else b[2], ant=ant, sig=sig, grupo=grupo, movio=False, desde0=desde0)
+            grupo = [(o, o[0]) for k, o in self.multi] if len(self.multi) > 1 else None; suyos = self.ed.cortes_de(self.multi)
+            socio = next((c for c in suyos if b[0] == 'cp' and c[0] == obj[0] and c[1] >= obj[1] - 34), None) if not grupo and b[2] else None          # al estirar el clip, su camara va con el
+            if suyos and (grupo or not b[2]): grupo = [(o, o[0]) for k, o in self.multi] + [(c, c[0]) for c in suyos]          # mover un clip se lleva los cortes que eligen sus camaras
+            self.drag = dict(clave=b[0], obj=obj, x=pos.x(), t=t0, largo=largo, borde=None if grupo else b[2], ant=ant, sig=sig, grupo=grupo, movio=False, desde0=desde0, socio=socio)
         elif e.button() == QtCore.Qt.LeftButton and pos.x() > self.cab:
             previo = list(self.multi) if mod & (QtCore.Qt.ControlModifier | QtCore.Qt.ShiftModifier) else []
             if not previo: self.fijar([])
@@ -450,7 +469,7 @@ class Linea(QtWidgets.QWidget):
         if self.banda:
             self.banda[1] = e.position(); r = QtCore.QRectF(self.banda[0], self.banda[1]).normalized(); dentro = []
             for clave, i, t0, t1 in self.bloques():
-                y, h = self.fila_y(clave); x = self.x_de(t0); w = max(6, (t1 - t0) / 1000.0 * self.pps)
+                y, h = self.lugar(clave, i); x = self.x_de(t0); w = max(6, (t1 - t0) / 1000.0 * self.pps)
                 if r.intersects(QtCore.QRectF(x, y + 3, w, h - 6)): dentro.append((clave, self.lista_de(clave)[i]))
             self.fijar(self.banda_previo + [x for x in dentro if not any(x[1] is o for k, o in self.banda_previo)], False); return
         if not self.drag:
@@ -487,6 +506,7 @@ class Linea(QtWidgets.QWidget):
                     while len(c) < 5: c.append(0)
                     c[4] = int(nuevo)
                 else: c[1] = int(nuevo)
+            if d.get('socio') is not None: d['socio'][:2] = c[:2]
         elif d['clave'] == 'lw': p = min(10, self.paso_ms()); c[0] = max(0, int(round((t0 + dt) / p) * p))
         elif d['clave'] == 'mom' and d['borde']:                                # recortar un momento: el pedazo que se ve
             if len(c) < 4: c.append(0)
@@ -527,13 +547,12 @@ class Linea(QtWidgets.QWidget):
         n = len(self.multi); filas = {k for k, o in self.multi}
         if b and n == 1:
             clave, i = b[0], b[1]
-            if clave == 'cp': m.addAction('Editar cámara propia…', lambda: ed.camara_propia(i, 0))
+            if clave == 'cp': m.addAction('Editar cámara propia…', lambda: ed.camara_propia(i, 0)); m.addAction('Que lo filme su cámara', lambda: ed.filmar_clip(i))
             elif clave == 'cam':
-                mm = ed.momento_en(ed.plan['cortes'][i])
-                if mm:
+                hay = ed.tomas_en(ed.plan['cortes'][i][0])
+                if hay:
                     sub = m.addMenu('Usar una cámara del momento')
-                    for nn in rb3_pak.notas_de_clase(ed.momento(mm[2])['clase']):
-                        sub.addAction('%s: %s' % (ed.momento(mm[2])['nombre'], ed.MOM_CAM_TXT.get(nn, nn)), lambda nn=nn: ed.set_cam_sel(nn))
+                    for nn, nom in hay: sub.addAction('%s: %s' % (ed.MOM_CAM_TXT.get(nn, nn), nom), lambda nn=nn: ed.set_cam_sel(nn))
                 m.addAction('Dividir en el cabezal', lambda: ed.dividir(i))
             elif clave == 'mom':
                 mm = ed.plan['momentos'][i]
@@ -564,12 +583,12 @@ class Linea(QtWidgets.QWidget):
         if not b and fila == 'cam':
             toma = next((q for q in reversed(ed.cams_de_momentos()) if q[0] <= t < q[0] + q[1]), None)
             if toma:                                                            # toma de un momento de banda: se corta lo que no queres ver
-                a0, l0 = toma[0], toma[1]; mm = ed.plan['momentos'][toma[3]]
+                a0, l0 = toma[0], toma[1]; mm = ed.plan['momentos'][toma[3]] if toma[3] >= 0 else None; a1, l1 = (mm[0], rb3_pak.tramo_momento(mm)) if mm else ed.plan['cam_propias'][-1 - toma[3]][:2]
                 m.addSeparator(); s_ = m.addMenu('Toma del momento (%d de %d)' % (toma[4] + 1, toma[5]))
                 s_.addAction('Ocultar esta toma', lambda: ed.recortar_momento(a0, a0 + l0))
                 s_.addAction('Ocultar desde acá hasta el final de la toma', lambda: ed.recortar_momento(t, a0 + l0))
                 s_.addAction('Ocultar desde el inicio de la toma hasta acá', lambda: ed.recortar_momento(a0, t))
-                s_.addAction('Mostrar de nuevo todas las tomas de este momento', lambda: ed.recortar_momento(mm[0], mm[0] + rb3_pak.tramo_momento(mm), quitar=True))
+                s_.addAction('Mostrar de nuevo todas las tomas de este momento', lambda: ed.recortar_momento(a1, a1 + l1, quitar=True))
             elif any(a <= t < b_ for a, b_ in ed.plan.get('mom_recortes', [])):
                 m.addSeparator(); m.addAction('Mostrar de nuevo la toma del momento cortada acá', lambda: ed.recortar_momento(t, t + 1, quitar=True))
         m.exec(e.globalPos())
@@ -792,6 +811,48 @@ class Editor(QtWidgets.QDialog):
         import animaciones_estudio, threading
         threading.Thread(target=animaciones_estudio.preparar, daemon=True, name='gestos').start(); self.refrescar()
 
+    def musico_de(self, clave, obj):
+        """De quien es un momento o un clip de camara: 'g', 'b' o 'v' (el cantante o la banda)."""
+        if clave == 'mom':
+            m = self.momento(obj[2]); r = list(m['roles']) if m else []
+            return r[0] if len(r) == 1 and r[0] in 'gb' else 'v'
+        try: cl = rb3_pak.toma_de(self.plan, obj)[0]
+        except Exception: cl = None
+        return cl['letra'] if cl else 'v'
+
+    def cortes_de(self, items):
+        """Los cortes que eligen una camara de esos momentos o clips (y que no estan ya entre ellos)."""
+        mios = [o for k, o in items if k in ('mom', 'cp')]
+        if not mios: return []
+        tomas = rb3_pak.tomas_de_clips(self.plan); out = []
+        for c in self.plan['cortes']:
+            if c[2] not in self.MOM_CAM_TXT or any(o is c for k, o in items): continue
+            q, x = rb3_pak.duenio_toma(self.plan, c[0], c[2], tomas); x = self.plan['cam_propias'][x] if q == 'cp' else x
+            if any(o is x for o in mios): out.append(c)
+        return out
+
+    def tomas_en(self, t):
+        """[(nota, nombre)] de las camaras de momentos y clips que se pueden elegir en t."""
+        out = {}
+        for mm in self.plan.get('momentos', []):
+            m = self.momento(mm[2])
+            if m and mm[0] <= t < mm[0] + rb3_pak.tramo_momento(mm): out.update({n: (mm[0], m['nombre']) for n in rb3_pak.notas_de_clase(m['clase']) if n not in out or out[n][0] <= mm[0]})
+        for a, l, n, i in rb3_pak.tomas_de_clips(self.plan):
+            if a <= t < a + l and (n not in out or out[n][0] <= a): out[n] = (a, self.plan['cam_propias'][i][2])
+        return [(n, x[1]) for n, x in sorted(out.items())]
+
+    def filmar_clip(self, i):
+        """Pone en la fila de camaras el corte que elige la camara de ese clip, y corre los que tenia encima."""
+        e = next((x for x in rb3_pak.tomas_de_clips(self.plan) if x[3] == i), None)
+        if e is None: self.info_sel.setText('Ese clip no tiene una cámara que se pueda usar acá.'); return
+        self.push(); a, b = e[0], e[0] + e[1]; out = []
+        for c in self.plan['cortes']:
+            t0, t1 = c[0], c[0] + c[1]
+            if t1 <= a or t0 >= b: out.append(c); continue
+            if a - t0 > rb3_pak.HUECO_MINIMO: out.append([t0, a - t0] + list(c[2:]))
+            if t1 - b >= 300: out.append([b, t1 - b] + list(c[2:]))
+        self.plan['cortes'][:] = out + [list(e[:3])]; self.ordenar(); self.linea.update(); self.sin_previa()
+
     def llenar_biblioteca(self):
         """Por categoria: los loops (se repiten hasta el siguiente) van aparte de los momentos (se hacen una vez), y estos, separados en los de un musico
         y los de banda. Dentro de cada una, por juego y por musico. Las camaras salen del catalogo probado (mk_catalogo.py)."""
@@ -800,20 +861,24 @@ class Editor(QtWidgets.QDialog):
             if 'no usada' in nom or n in rb3_pak.CAMARAS_DE_RELLENO: continue
             quien = next((v for v, _ in M.values() if nom.startswith(v)), 'Escenario, público y efectos')
             poner('cam', (wor, quien), '%s (%d)' % (nombre_toma(n), n), 'cam:%d' % n, nom + chr(10) + 'Corte de cámara de la sala. No cambia lo que hacen los músicos. La toma depende de la sala y del segundo donde la pongas: se ve la que saldría en el cabezal.')
+        for i in range(9):
+            n = rb3_pak.nota_de_ranura(i)
+            poner('cam', ('Cámaras de momentos y clips', M['vgb'[i // 3]][0] if i > 2 else 'Cantante o banda'), 'Moment%02d (%d)' % (i + 1, n), 'cam:%d' % n,
+                  'La cámara %d del momento o clip que esté corriendo ahí. Poné primero el momento y después elegí con qué cámara se ve.' % (i % 3 + 1))
         try:
             cat = pickle.load(open(pathlib.Path(__file__).resolve().parent / 'data' / 'catalogo_camaras.pkl', 'rb'))['camaras']
         except Exception as ex:
             cat = []
-            poner('clips', (), 'No se pudo leer el catálogo de cámaras', '', repr(ex))
+            poner('solo', (), 'No se pudo leer el catálogo de cámaras', '', repr(ex))
         for c in cat:
             if c['k'] not in idx or c['anim'] and c['anim'] not in idx: continue          # de un juego que esta copia no tiene
             quien = M[c['letra']][0]; nom = c['nombre'] or '%08x' % c['k']
             if c['anim']:
                 txt = 'CÁMARA + ANIMACIÓN: durante %.1f s el %s deja su animación y hace «%s», filmado por esta cámara.' % (c['seg'], quien.lower(), UI.nombre_anim(c['anim']))
                 if c['letra'] == 'v': txt = txt.replace('el cantante deja su animación', 'quien canta deja su animación')
-                poner('clips', (J(c['juego']), quien), '%s  ·  %.1f s' % (nom, c['seg']), 'camlib:%d' % c['k'], txt)
+                poner('solo', (quien, J(c['juego']), 'Con cámara animada'), '%s  ·  %.1f s' % (nom, c['seg']), 'camlib:%d' % c['k'], txt)
             else:
-                poner('cam', (J(c['juego']), quien), '%s  ·  %.1f s' % (nom, c['seg']), 'camlib:%d' % c['k'],
+                poner('solo', (quien, J(c['juego']), 'Solo la cámara'), '%s  ·  %.1f s' % (nom, c['seg']), 'camlib:%d' % c['k'],
                       'Cámara de otro clip, sin animación propia: sigue a %s y reinicia desde el principio la animación que tenga en ese momento.' % quien.lower())
         nombres_rol = {self.ROL_G: UI.GUIT_Y_BAJO, self.ROL_V: M['v'][0]}          # los de cuerdas, juntos: sirven para los dos
         wt = rb3_pak.pool_wt(); elige = chr(10) + UI.ELIGE_FILA
@@ -891,7 +956,9 @@ class Editor(QtWidgets.QDialog):
         if self.player is not None: self.player.pause()
         txt = self.nav.que_hace(it)
         try:
-            if d[0] == 'cam': self.prev_cam = int(d[1])
+            if d[0] == 'cam' and int(d[1]) in self.MOM_CAM_TXT:
+                de = dict(self.tomas_en(self.linea.play)).get(int(d[1])); txt = ('En el cabezal muestra: %s.' % de if de else 'En el cabezal no corre ningún momento o clip con esa cámara.') + ' ' + txt
+            elif d[0] == 'cam': self.prev_cam = int(d[1])
             elif d[0] == 'mom': self.prev_mom = (int(d[1]), self.prev_t)
             elif d[0] == 'esc': self.prev_esc = (self.escena_de(d, 0), self.prev_t)
             elif d[0] == 'loop':
@@ -910,7 +977,7 @@ class Editor(QtWidgets.QDialog):
             self.sin_previa(); txt = 'No se pudo mostrar: %r' % (ex,)
         self.que_hace.setText(txt); self.refrescar()
 
-    CLAVES_REC = ('cortes', 'loops', 'luces', 'secs', 'ska_extra', 'cam_propias', 'momentos', 'escenas', 'fondos', 'efectos', 'tomas_escena', 'dibujos', 'modelos_3d')
+    CLAVES_REC = ('cortes', 'loops', 'luces', 'secs', 'ska_extra', 'cam_propias', 'momentos', 'escenas', 'fondos', 'efectos', 'tomas_escena', 'dibujos', 'modelos_3d', 'camaras_v')
 
     def _ruta_rec(self):
         import os
@@ -937,9 +1004,10 @@ class Editor(QtWidgets.QDialog):
             self._rec_tm.stop()
             q = QtWidgets.QMessageBox.question(self, 'Recuperar trabajo', 'Hay una copia automatica de esta cancion del %s (por si el Studio se cerro o se colgo). Recuperarla?' % time.strftime('%d/%m %H:%M', time.localtime(r.stat().st_mtime)))
             if q == QtWidgets.QMessageBox.Yes:
-                self.push()
+                self.push(); self.plan['camaras_v'] = None
                 for k in self.CLAVES_REC:
                     if k in d and d[k] is not None: self.plan[k] = d[k]
+                rb3_pak.actualizar_plan(self.plan)
                 self.cargar_datos(); self.linea.resinc(); self.linea.update()
             self._rec_tm.start(15000)
         except Exception: pass
@@ -971,9 +1039,10 @@ class Editor(QtWidgets.QDialog):
             d = pickle.loads(pathlib.Path(ruta).read_bytes())
             if d.get('sid') != self.sid:
                 QtWidgets.QMessageBox.warning(self, 'Proyecto', 'Ese proyecto es de otra cancion. Abri primero la cancion del proyecto y despues el proyecto.'); return
-            self.push()
+            self.push(); self.plan['camaras_v'] = None
             for k in self.CLAVES_REC:
                 if d['plan'].get(k) is not None: self.plan[k] = d['plan'][k]
+            rb3_pak.actualizar_plan(self.plan)
             self.cargar_datos(); self.linea.resinc(); self.linea.update(); self._proy_ruta = ruta
         except Exception as ex: QtWidgets.QMessageBox.warning(self, 'Proyecto', 'No se pudo abrir: %s' % ex)
 
@@ -1029,13 +1098,12 @@ class Editor(QtWidgets.QDialog):
         if self.vista3d is not None: self.vista3d.poner_zona(zona)
     def momento(self, idx):
         cat = rb3_pak.momentos(); return cat[idx] if 0 <= idx < len(cat) else None
-    MOM_CAM_TXT = {rb3_pak.nota_de_ranura(i): 'cámara %d del momento' % (i + 1) for i in range(10)}
+    MOM_CAM_TXT = {rb3_pak.nota_de_ranura(i): 'Moment%02d · %s' % (i + 1, ('Cantante o banda', 'Guitarrista', 'Bajista', 'Extra')[i // 3]) for i in range(10)}
     def cams_de_momentos(self):
         """Los cortes de camara que el export agrega solo por cada momento de banda (igual que rb3_pak): el juego los usa encima de los cortes normales.
         [(inicio, largo, nota, indice del momento en el plan, numero de toma, total de tomas)]"""
-        comunes, sacadas = rb3_pak.camaras_elegidas(self.plan)
-        propias = [(int(c[0]), int(self.largo_toma(c)), rb3_pak.NOTA_CLIP) for c in self.plan.get('cam_propias', [])]
-        return [tuple(e) for e in rb3_pak.capas_camaras(self.plan, comunes, sacadas, propias)[3]]          # lo que no tapa una camara puesta despues (igual que al exportar)
+        propias = rb3_pak.tomas_de_clips(self.plan); comunes, sacadas = rb3_pak.camaras_elegidas(self.plan, None, propias)
+        return [tuple(e) for e in rb3_pak.capas_camaras(self.plan, comunes, sacadas, propias)[2]]          # lo que no tapa una camara puesta despues (igual que al exportar)
     def quienes(self, m):
         return ' + '.join({'g': 'Guitarrista', 'b': 'Bajista', 'v': 'Cantante', 'd': 'Baterista'}[r] for r in sorted(m['roles'], key='gbvd'.index))
     def avanzar(self):
@@ -1198,12 +1266,18 @@ class Editor(QtWidgets.QDialog):
             if b[2] == 'cubo' and cubo: b[3]['img'] = cubo[3]['img']
             self.sin_previa(); self.push(); self.plan.setdefault('escenas', []).append(b); self.ordenar(); self.linea.fijar([('esc', b)], False); self.linea.update(); self.refrescar(); return
         self.sin_previa(); self.push()
-        if d[0] == 'cam': self.plan['cortes'].append([t, 4000, int(d[1])])
+        if d[0] == 'cam':
+            n = int(d[1]); largo = 4000
+            if n in self.MOM_CAM_TXT:          # hasta donde llega el clip que la tiene
+                q, x = rb3_pak.duenio_toma(self.plan, t, n); fin = x[0] + rb3_pak.tramo_momento(x) if q == 'mom' else next(e[0] + e[1] for e in rb3_pak.tomas_de_clips(self.plan) if e[3] == x) if q else t + largo
+                largo = max(300, fin - t)
+                if not q: self.info_sel.setText('Ahí no corre ningún momento o clip con esa cámara: en el juego no se ve.')
+            self.plan['cortes'].append([t, largo, n])
         elif d[0] == 'luz': self.plan['luces'].append([t, LUZ.valor(int(d[1]))])
         elif d[0] == 'camlib':
             cp = self.camara_de_biblioteca(int(d[1]), t, d[2] if len(d) > 2 else None)
             if cp is None: QtWidgets.QMessageBox.information(self, 'Editor', 'No encuentro el archivo de esa cámara (carpeta de juegos originales).'); self.hist.pop(); return
-            self.plan.setdefault('cam_propias', []).append(cp)
+            self.plan.setdefault('cam_propias', []).append(cp); self.plan['cortes'] += [list(e[:3]) for e in rb3_pak.tomas_de_clips(self.plan) if e[3] == len(self.plan['cam_propias']) - 1]          # el clip, y en la fila de camaras el corte que lo muestra
         elif d[0] == 'mom':
             m = self.momento(int(d[1])); self.plan['momentos'].append([t, int(round((m['fin'] - m['ini']) * 1000 / 60.0)), int(d[1])])
         else: self.plan['loops'].append([t, self.rol_de_loop(int(d[1]), fila), int(d[2]), int(d[3])])
@@ -1295,7 +1369,7 @@ class Editor(QtWidgets.QDialog):
 
     # ---- seleccion: copiar, cortar, pegar, duplicar y borrar varios a la vez
     def copiar(self):
-        if self.linea.multi: self.portapapeles = [(k, copy.deepcopy(o)) for k, o in self.linea.multi]; self.info_sel.setText('%d elementos copiados. Ctrl+V los pega en el cabezal.' % len(self.portapapeles))
+        if self.linea.multi: self.portapapeles = [(k, copy.deepcopy(o)) for k, o in self.linea.multi + [('cam', c) for c in self.cortes_de(self.linea.multi)]]; self.info_sel.setText('%d elementos copiados. Ctrl+V los pega en el cabezal.' % len(self.portapapeles))
 
     def cortar(self):
         if self.linea.multi: self.copiar(); self.borrar_sel()
@@ -1303,7 +1377,7 @@ class Editor(QtWidgets.QDialog):
     def borrar_sel(self):
         if not self.linea.multi: return
         self.push()
-        for k, o in self.linea.multi:
+        for k, o in self.linea.multi + [('cam', c) for c in self.cortes_de(self.linea.multi)]:          # con el clip se van los cortes que elegian sus camaras
             l = self.linea.lista_de(k); i = self.linea.indice(k, o)
             if i is not None: l.pop(i)
         self.linea.fijar([])
@@ -1599,11 +1673,12 @@ class Editor(QtWidgets.QDialog):
             import time; x = self.plan['loops'][s[1]]; self.prev = (x[1], x[2], time.time(), x[3])
         if s[0] == 'cam':
             c = self.plan['cortes'][s[1]]; txt = 'Cámara: %s · inicio %.2f s · largo %.2f s' % (self.MOM_CAM_TXT.get(c[2]) or nombre_toma(c[2], str(c[2])), c[0] / 1000, c[1] / 1000)
-            mm = self.momento_en(c)
-            if c[2] in self.MOM_CAM_TXT and not mm: txt += ' · OJO: acá no corre un momento con esa cámara, en el juego no se ve'
-            elif mm and c[2] not in self.MOM_CAM_TXT: txt += ' · cae en un momento: con clic derecho podés usar una cámara del momento'
+            hay = dict(self.tomas_en(c[0]))
+            if c[2] in hay: txt += ' · ' + hay[c[2]]
+            elif c[2] in self.MOM_CAM_TXT: txt += ' · OJO: acá no corre un momento con esa cámara, en el juego no se ve'
+            elif hay: txt += ' · cae en un momento: con clic derecho podés usar una cámara del momento'
             self.info_sel.setText(txt)
-        elif s[0] == 'cp': c = self.plan['cam_propias'][s[1]]; self.info_sel.setText('Cámara propia: %s · inicio %.2f s · largo %.2f s · clic derecho para ajustarla' % (NES.etiqueta_raw(c[2]), c[0] / 1000, c[1] / 1000))
+        elif s[0] == 'cp': c = self.plan['cam_propias'][s[1]]; self.info_sel.setText('Clip con cámara: %s · inicio %.2f s · largo %.2f s · su cámara se elige en la fila de cámaras' % (NES.etiqueta_raw(c[2]), c[0] / 1000, c[1] / 1000))
         elif s[0] == 'lw': t, v = self.plan['luces'][s[1]]; self.info_sel.setText('Luz: %s (nota %d) · inicio %.2f s · duración %d ms' % (LUZ.nombre((v >> 16) & 0xff), (v >> 16) & 0xff, t / 1000.0, v & 0xffff))
         else:
             x = self.plan['loops'][s[1]]; txt = 'Animación: %s · inicio %.2f s' % (NES.nombre_vis(x[2]), x[0] / 1000)

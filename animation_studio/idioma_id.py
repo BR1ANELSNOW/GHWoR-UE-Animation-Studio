@@ -1,5 +1,16 @@
 """Traduccion al indonesio (Bahasa Indonesia) de la interfaz del Studio (claves = textos en espanol del codigo). Lo que falta aca se muestra en ingles."""
 TEXTOS = {
+    'Cámaras de momentos y clips': 'Kamera momen dan klip',
+    'Cantante o banda': 'Vokalis atau band',
+    'Con cámara animada': 'Dengan kamera beranimasi',
+    'Solo la cámara': 'Hanya kamera',
+    'La cámara %d del momento o clip que esté corriendo ahí. Poné primero el momento y después elegí con qué cámara se ve.': 'Kamera %d dari momen atau klip yang sedang berjalan di sana. Pasang momennya dulu, lalu pilih kamera yang menampilkannya.',
+    'Que lo filme su cámara': 'Rekam dengan kameranya sendiri',
+    'Ese clip no tiene una cámara que se pueda usar acá.': 'Klip itu tidak punya kamera yang bisa dipakai di sini.',
+    'Ahí no corre ningún momento o clip con esa cámara: en el juego no se ve.': 'Tidak ada momen atau klip dengan kamera itu di sana: tidak akan terlihat di game.',
+    'En el cabezal muestra: %s. %s': 'Di playhead menampilkan: %s. %s',
+    'En el cabezal no corre ningún momento o clip con esa cámara. %s': 'Tidak ada momen atau klip dengan kamera itu di playhead. %s',
+    'Clip con cámara: %s · inicio %.2f s · largo %.2f s · su cámara se elige en la fila de cámaras': 'Klip dengan kamera: %s · mulai %.2f s · panjang %.2f s · kameranya dipilih di baris kamera',
     'Volviste a importar esta canción y pasé tu edición a la nueva. No encontré lugar para %d clip(s): revisalos.': 'Lagu ini diimpor ulang dan suntinganmu dipindahkan ke yang baru. Tidak ada tempat untuk %d klip: silakan periksa.',
     'Loops (se repiten)': 'Loop (berulang)',
     'Loops': 'Loop',

@@ -226,10 +226,10 @@ def entrada(st, clase, nombre, cams, largo_evento):
         c = campos_de(e); l = LETRA.get(U(c.get(ROL, 0)))
         if l and ANIM in c:
             roles[l] = U(c[ANIM]); skas.append(U(c[ANIM])); dura[l] = int((c.get(rb3_pak.ENDFRAME, fin) - c.get(rb3_pak.STARTFRAME, ini)) / 30 / tf * 1000)
-    for c in d.get(0x94a0d895, ('array', 0, []))[2] or []:
-        k = campos_de(c).get(ANIM)
+    camaras = [campos_de(c).get(ANIM, 0) for _, c in rb3_pak.camaras_de_clase(clase)]
+    for k in camaras:
         if k: skas.append(U(k))
-    return dict(juego='De la canción', cancion='', roles=roles, clase=clase, ini=ini * 2, fin=fin * 2, tf=tf, camaras=[U(campos_de(c).get(ANIM, 0)) for c in d.get(0x94a0d895, ('array', 0, []))[2] or []], skas=list(dict.fromkeys(skas)), nombre=nombre,
+    return dict(juego='De la canción', cancion='', roles=roles, clase=clase, ini=ini * 2, fin=fin * 2, tf=tf, camaras=[U(k) for k in camaras], skas=list(dict.fromkeys(skas)), nombre=nombre,
                 miembros=len(roles), dura_roles=dura, principal=largo_evento, evento=st, entradas=cams)
 
 
@@ -299,7 +299,7 @@ def leer(raiz, sid, temp, archivo=None):
     fin = max([int(ficha['duracion'] or 0) * 1000] + beats[-1:] + [c[0] + c[1] for c in cortes if c[1] < 60000]); est['duracion_ms'] = fin
     of = dict(id=sid, raiz=raiz, importada=bool(imp), fichas=fichas, skas=skas, perf=perf, cortes=cortes, cam_mom=cam_mom, sueltas=sueltas, loops=desde, eventos=eventos, luces=copy.deepcopy(luces),
               precarga={x for x in struct.unpack('>%dI' % (len(cola) // 4), cola[:len(cola) // 4 * 4])})
-    plan = dict(sid=sid, secs=secs, qs=qs, est=est, luces=luces, ska_extra=[], cam_propias=[], momentos=momentos, cortes=visibles, loops=loops, face=face, coros=coros, base=base, mom_recortes=[], escenas=[],
+    plan = dict(camaras_v=rb3_pak.CAMARAS_V, sid=sid, secs=secs, qs=qs, est=est, luces=luces, ska_extra=[], cam_propias=[], momentos=momentos, cortes=visibles, loops=loops, face=face, coros=coros, base=base, mom_recortes=[], escenas=[],
                 fondos={}, perf_t=perf, div=480, mapa=[(0, 500000)], face_ver=21, oficial=of, root=raiz)
     of['firma_camaras'] = firma_camaras(plan); of['secs'] = repr(secs)
     difs = sorted(b2 - a for a, b2 in zip(beats, beats[1:]) if b2 > a); temp = pathlib.Path(temp); temp.mkdir(parents=True, exist_ok=True)
@@ -473,7 +473,7 @@ def quitar(mods, sid, raiz):
 
 
 # ---------------------------------------------------------------- lo editado, para seguir otro dia (queda en la PC del usuario)
-GUARDA = ('cortes', 'loops', 'luces', 'secs', 'ska_extra', 'cam_propias', 'momentos', 'escenas', 'fondos', 'mom_recortes', 'efectos', 'tomas_escena', 'dibujos')
+GUARDA = ('cortes', 'loops', 'luces', 'secs', 'ska_extra', 'cam_propias', 'momentos', 'escenas', 'fondos', 'mom_recortes', 'efectos', 'tomas_escena', 'dibujos', 'camaras_v')
 
 
 def archivo_edicion(sid):
@@ -538,6 +538,7 @@ def seguir_edicion(plan):
     d = pickle.loads(f.read_bytes()); corre = len(catalogo_fijo()) - d['n0']          # el catalogo pudo crecer con otra version del Studio
     for m in d['plan'].get('momentos') or []:
         if m[2] >= d['n0']: m[2] += corre
+    m = dict(plan, camaras_v=d['plan'].get('camaras_v'), **{k: v for k, v in d['plan'].items() if v is not None and k != 'camaras_v'}); rb3_pak.actualizar_plan(m); d['plan'].update(cortes=m['cortes'], camaras_v=m['camaras_v'])
     vieja = _de_antes(plan)
     if vieja is not None: pasar_edicion(plan, d['plan'], vieja)
     for k, v in d['plan'].items():
